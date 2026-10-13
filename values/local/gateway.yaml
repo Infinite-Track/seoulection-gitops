@@ -1,0 +1,11 @@
+# 로컬 k3d — 이미지는 compose 로 빌드해 k3d image import 한 것. DB·Redis 는 database 네임스페이스(local/database.yaml).
+image:
+  repository: seoulection-server-v2-gateway
+  tag: latest               # 로컬 import 이미지만 예외로 latest
+env:
+  REDIS_HOST: redis.database   # 다른 네임스페이스라 <Service>.<네임스페이스>
+  REDIS_PORT: "6379"
+ingress:
+  enabled: true
+  className: traefik
+  host: api.127.0.0.1.sslip.io   # 맥 8080 → traefik (k3d 생성 때 -p "8080:80@loadbalancer")

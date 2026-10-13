@@ -1,0 +1,20 @@
+# 4단계. Deployment — ReplicaSet 을 관리하면서 버전 업데이트·롤백을 해 준다
+# 일부러 옛 버전(redis:7)으로 시작한다. 실습에서 set image 로 8 로 올리고 rollout undo 로 되돌려 본다.
+# 5단계부터는 이 파일 대신 03-redis.yaml(redis:8 + Service)을 쓴다.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7

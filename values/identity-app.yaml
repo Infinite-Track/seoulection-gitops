@@ -1,0 +1,14 @@
+# identity — 로그인·가입·토큰과 사용자·동의. identity-db 의 스키마 주인(Flyway).
+ports:
+  http: 8080
+probe:
+  type: tcp                 # actuator 없음
+
+secretEnv:
+  JWT_SECRET: JWT_SECRET    # 🔴 gateway 와 같은 값
+  SERVICE_API_KEY: SERVICE_API_KEY   # 내부 API(/internal/**) 서비스 키. 비우면 알림 수신 대상 조회가 403
+
+env:
+  SERVER_PORT: "8080"
+  SPRING_FLYWAY_ENABLED: "true"      # 끄면 빈 DB 에서 "missing table [user_consent]" 로 기동이 죽는다
+  GOOGLE_CLIENT_ID: ""

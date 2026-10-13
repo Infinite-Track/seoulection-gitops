@@ -1,0 +1,31 @@
+# 8단계. Ingress — 밖에서 오는 HTTP 요청을 도메인·경로에 따라 Service 로 보낸다 (운영의 Caddy 역할)
+# 확인: curl http://api.127.0.0.1.sslip.io:8080/api/v1/legal/terms
+#   sslip.io 는 도메인 안의 IP(127.0.0.1 = 내 Mac)로 연결해 주는 무료 DNS 다.
+#   :8080 은 클러스터 만들 때 traefik(80)과 연결해 둔 Mac 포트다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway          # type 이 없으면 ClusterIP — 클러스터 안에서만 보인다. 밖으로는 Ingress 만 연다
+spec:
+  selector:
+    app: gateway
+  ports:
+    - port: 8084
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+spec:
+  ingressClassName: traefik         # 이 규칙을 처리할 Ingress Controller (k3s 기본 설치)
+  rules:
+    - host: api.127.0.0.1.sslip.io  # 운영에서는 api.myseoulection.com 자리
+      http:
+        paths:
+          - path: /
+            pathType: Prefix        # / 로 시작하는 모든 경로
+            backend:
+              service:
+                name: gateway       # Pod 가 아니라 Service 를 가리킨다
+                port:
+                  number: 8084

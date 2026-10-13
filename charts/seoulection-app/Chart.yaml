@@ -1,0 +1,9 @@
+# seoulection 앱 공용 차트 — gateway·identity·skin·product·product-admin·notification(Spring)과
+# recommendation(Python)을 한 벌의 템플릿으로 찍어낸다.
+# 앱마다 다른 값은 저장소 루트의 values/<앱>.yaml, 환경마다 다른 값은 values/<환경>/<앱>.yaml 에 둔다.
+# (study/helm/spring-app 을 운영용으로 키운 것 — probe·PDB·배치 규칙·표준 레이블이 추가됐다)
+apiVersion: v2
+name: seoulection-app
+description: seoulection 앱 공용 차트
+type: application
+version: 0.1.0          # 템플릿을 고치면 올린다. 앱 이미지 버전과는 별개다

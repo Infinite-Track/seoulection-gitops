@@ -1,0 +1,17 @@
+# 운영 EKS 기본 StorageClass — DB(PVC)가 쓰는 EBS gp3.
+# 🔴 전제: EBS CSI Driver 애드온이 설치돼 있어야 한다(없으면 PVC 가 영원히 Pending).
+#    애드온·IAM 역할·Pod Identity 는 AWS 리소스라 Terraform 담당(지금은 수동 생성, ManagedBy=manual → import 예정).
+# 적용: kubectl apply -f platform/storageclass-gp3.yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"   # storageClassName 을 안 적은 PVC 는 이걸 쓴다
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"                       # 디스크 암호화 (AWS 관리 키)
+volumeBindingMode: WaitForFirstConsumer   # 포드가 노드(AZ)에 배치된 뒤 그 AZ 에 만든다 — EBS 는 AZ 에 묶인다
+reclaimPolicy: Retain                     # 🔴 PVC 를 지워도 EBS 는 남긴다 — 실수 한 번에 DB 가 사라지지 않게
+allowVolumeExpansion: true                # 나중에 크기를 늘릴 수 있게

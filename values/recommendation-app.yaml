@@ -1,0 +1,30 @@
+# recommendation — Python(FastAPI). 시작할 때 마이그레이션을 먼저 돌리고 서버를 띄운다. header 모드.
+ports:
+  http: 8000
+probe:
+  type: http
+  port: http
+  livenessPath: /health
+  readinessPath: /health
+
+command: ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+
+javaOpts: ""                # JVM 이 아니다
+resources:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    memory: 512Mi
+
+secretEnv:
+  SERVICE_API_KEY: SERVICE_API_KEY   # ⚠️ JWT_SECRET 은 주지 않는다 — 토큰을 검증하지 않는다(서명 키는 gateway·identity 만 안다)
+
+env:
+  ENABLE_LEGACY_ENGINE_API: "false"
+  SKIN_BASE_URL: http://skin-app:8080
+  PRODUCT_BASE_URL: http://product-app:8080
+  POSTHOG_ENABLED: "false"
+  POSTHOG_HOST: https://us.i.posthog.com
+  GUEST_RECOMMEND_EXPERIMENT_FLAG_KEY: guest-recommendation-access
+  RECOMMENDATION_EXCLUSION_TTL_DAYS: "30"

@@ -1,0 +1,10 @@
+{{- /* 앱마다 ClusterIP Service 하나. 이름이 곧 클러스터 안 DNS 이름이다(http://identity-app:8083). */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  selector:
+    app: {{ .Release.Name }}
+  ports:
+    - port: {{ .Values.port }}

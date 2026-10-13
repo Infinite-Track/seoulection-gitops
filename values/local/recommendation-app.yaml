@@ -1,0 +1,6 @@
+image:
+  repository: seoulection-server-v2-recommendation-app
+  tag: latest
+env:
+  DATABASE_URL: postgresql://postgres@postgres.database:5432/recommendation-db
+  REDIS_URL: redis://redis.database:6379/0

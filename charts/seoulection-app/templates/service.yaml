@@ -1,0 +1,20 @@
+{{- /* 앱마다 ClusterIP Service 하나. 이름이 곧 클러스터 안 DNS 이름이다 (http://identity-app:8080) */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "seoulection-app.name" . }}
+  labels:
+    {{- include "seoulection-app.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "seoulection-app.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.ports.http }}
+      targetPort: http
+    {{- with .Values.ports.management }}
+    - name: management          # Prometheus 가 /actuator/prometheus 를 긁어 갈 포트
+      port: {{ . }}
+      targetPort: management
+    {{- end }}

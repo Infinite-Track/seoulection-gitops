@@ -1,0 +1,10 @@
+image:
+  repository: seoulection-server-v2-skin-app
+  tag: latest
+env:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres.database:5432/skin-db
+  SPRING_DATASOURCE_USERNAME: postgres
+  SPRING_DATASOURCE_PASSWORD: ""
+  MONGODB_URI: mongodb://mongo.database:27017/skin-db
+  REDIS_HOST: redis.database
+  REDIS_PORT: "6379"

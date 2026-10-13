@@ -1,0 +1,7 @@
+# Spring Boot 앱 공용 차트 — identity-app·gateway 처럼 모양이 거의 같은 앱을 한 벌의 템플릿으로 찍어낸다.
+# 앱마다 다른 값은 ../values/<앱>.yaml 에만 둔다.
+apiVersion: v2          # Helm 3 차트 형식
+name: spring-app
+description: seoulection Spring Boot 앱 공용 차트 (실습용)
+type: application
+version: 0.1.0          # 차트(템플릿) 자체의 버전. 템플릿을 고치면 올린다

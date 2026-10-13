@@ -1,0 +1,9 @@
+image:
+  repository: seoulection-server-v2-notification-app
+  tag: latest
+env:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres.database:5432/notification-db
+  SPRING_DATASOURCE_USERNAME: postgres
+  SPRING_DATASOURCE_PASSWORD: ""
+  REDIS_HOST: redis.database
+  REDIS_PORT: "6379"

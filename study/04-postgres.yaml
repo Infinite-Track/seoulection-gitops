@@ -1,0 +1,64 @@
+# 9단계. Postgres + PVC — Pod 가 지워져도 데이터가 남는다
+# 04-postgres-step5.yaml 에서 달라진 점: PVC, data 마운트, strategy: Recreate
+# ⚠️ 처음 apply 하면 빈 디스크로 시작한다 → kubectl rollout restart deploy/identity-app 로 Flyway 를 다시 돌릴 것.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pgdata
+spec:
+  accessModes:
+    - ReadWriteOnce      # 노드 하나에서만 읽고 쓰기
+  resources:
+    requests:
+      storage: 1Gi       # local-path-provisioner 가 노드 디스크에 자동으로 만들어 준다
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  # 기본 방식(RollingUpdate)은 새 Pod 를 먼저 띄우고 옛 Pod 를 지운다.
+  # 그러면 잠깐 Postgres 두 개가 같은 데이터 폴더를 동시에 연다 → 옛 것을 먼저 끄게 한다.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_HOST_AUTH_METHOD
+              value: trust
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+            - name: data
+              mountPath: /var/lib/postgresql/data      # postgres 가 데이터를 저장하는 폴더
+      volumes:
+        - name: init
+          configMap:
+            name: pg-init
+        - name: data
+          persistentVolumeClaim:
+            claimName: pgdata
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432

@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "seoulection-app.name" . }}
+  labels:
+    {{- include "seoulection-app.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 5           # 롤백용으로 남겨 둘 옛 ReplicaSet 수
+  selector:
+    matchLabels:
+      {{- include "seoulection-app.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "seoulection-app.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- if or .Values.serviceAccount.create .Values.serviceAccount.name }}
+      serviceAccountName: {{ .Values.serviceAccount.name | default (include "seoulection-app.name" .) }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "seoulection-app.selectorLabels" . | nindent 14 }}
+      {{- end }}
+      containers:
+        - name: app
+          image: "{{ required "image.repository 가 필요하다 (환경별 values)" .Values.image.repository }}:{{ required "image.tag 가 필요하다 (환경별 values)" .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.ports.http }}
+            {{- with .Values.ports.management }}
+            - name: management
+              containerPort: {{ . }}
+            {{- end }}
+          env:
+            {{- with .Values.javaOpts }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- range $name, $key := .Values.secretEnv }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: {{ $key }}
+            {{- end }}
+            {{- range $name, $value := .Values.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          # 기동 대기 — 통과하기 전에는 liveness·readiness 가 돌지 않는다 (JVM 기동 중 재시작 방지)
+          startupProbe:
+            {{- include "seoulection-app.probeHandler" (dict "probe" .Values.probe "path" .Values.probe.livenessPath) | nindent 12 }}
+            periodSeconds: 5
+            failureThreshold: {{ .Values.probe.startupFailureThreshold }}
+          # 멈췄으면 재시작. 🔴 DB 를 검사하지 않는다 — DB 가 흔들릴 때 모든 포드가 같이 재시작된다
+          livenessProbe:
+            {{- include "seoulection-app.probeHandler" (dict "probe" .Values.probe "path" .Values.probe.livenessPath) | nindent 12 }}
+            periodSeconds: 10
+            failureThreshold: 3
+          # 준비 안 됐으면 Service(EndpointSlice)에서 뺀다. 재시작은 하지 않는다
+          readinessProbe:
+            {{- include "seoulection-app.probeHandler" (dict "probe" .Values.probe "path" .Values.probe.readinessPath) | nindent 12 }}
+            periodSeconds: 5
+            failureThreshold: 3
+          {{- if .Values.preStopSleepSeconds }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.preStopSleepSeconds }}
+          {{- end }}

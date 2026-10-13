@@ -1,0 +1,18 @@
+# notification — 신규 상품을 주기 조회해 알림을 만든다. 다른 서비스 DB 를 보지 않고 내부 API 로만 묻는다.
+ports:
+  http: 8080
+probe:
+  type: tcp                 # actuator 없음 — 떠 보여도 로그를 볼 것
+
+secretEnv:
+  JWT_SECRET: JWT_SECRET
+  SERVICE_API_KEY: SERVICE_API_KEY   # identity 내부 API 호출용 — identity 와 같은 값
+
+env:
+  SERVER_PORT: "8080"
+  APP_AUTH_MODE: header
+  PRODUCT_BASE_URL: http://product-app:8080
+  IDENTITY_BASE_URL: http://identity-app:8080
+  NOTIFICATION_SCAN_INTERVAL: PT10M
+  # logging = 로그만 남기고 안 보낸다. fcm 으로 바꾸려면 Firebase 키 파일을 Secret 으로 마운트해야 한다(아직 없음)
+  NOTIFICATION_PUSH_PROVIDER: logging

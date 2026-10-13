@@ -1,0 +1,20 @@
+# skin — 피부 분석·설문. header 모드(게이트웨이가 붙인 신원 헤더를 믿는다).
+# 🔴 그래서 절대 밖으로 열지 않는다 — gateway 를 우회하면 헤더 한 줄로 아무 사용자로 가장할 수 있다.
+ports:
+  http: 8080
+  management: 9091
+probe:
+  type: http
+  port: management
+
+secretEnv:
+  JWT_SECRET: JWT_SECRET             # header 모드에서는 읽지 않는다. token 모드로 되돌릴 때를 위해 둔다
+  SERVICE_API_KEY: SERVICE_API_KEY
+
+env:
+  SERVER_PORT: "8080"
+  MANAGEMENT_PORT: "9091"
+  APP_AUTH_MODE: header
+  IDENTITY_BASE_URL: http://identity-app:8080   # 동의 확인. 실패하면 분석을 거부한다(fail-closed)
+  SKIN_ANALYZER: mock
+  AILABTOOLS_API_KEY: ""

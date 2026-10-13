@@ -1,0 +1,171 @@
+# 🔴 로컬 k3d 전용 DB — 운영에 쓰지 말 것 (trust 인증·단일 인스턴스·백업 없음).
+#    운영은 database 네임스페이스에 오퍼레이터(CloudNativePG 등)로 올린다. 네임스페이스·Service 이름만 맞춰 둔다.
+# 먼저 할 것 (DB 생성 스크립트를 ConfigMap 으로):
+#   kubectl create namespace database
+#   kubectl -n database create configmap pg-init --from-file=$SERVER/local-db-init/create-service-databases.sh
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: database
+---
+# ── Redis — 토큰 상태(리프레시·블랙리스트)는 TTL 로 사라지는 데이터라 디스크 없음 (compose 와 같은 트레이드오프)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: database
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:8
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: database
+spec:
+  selector:
+    app.kubernetes.io/name: redis
+  ports:
+    - port: 6379
+---
+# ── Postgres — 서비스별 DB(identity-db 등)는 pg-init 스크립트가, 테이블은 각 앱의 Flyway 가 만든다
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pgdata
+  namespace: database
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: database
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # 🔴 옛 포드를 먼저 끈다 — 두 Postgres 가 같은 데이터 폴더를 동시에 열지 않게
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_HOST_AUTH_METHOD
+              value: trust
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: init
+          configMap:
+            name: pg-init
+        - name: data
+          persistentVolumeClaim:
+            claimName: pgdata
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: database
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - port: 5432
+---
+# ── Mongo — skin(skin-db)·product-admin(seoulection) 이 쓴다
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongodata
+  namespace: database
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongo
+  namespace: database
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongo
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:8
+          ports:
+            - containerPort: 27017
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mongodata
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: database
+spec:
+  selector:
+    app.kubernetes.io/name: mongo
+  ports:
+    - port: 27017

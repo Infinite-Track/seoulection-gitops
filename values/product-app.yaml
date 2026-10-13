@@ -1,0 +1,17 @@
+# product(catalog) — 상품 조회. product-db 의 스키마 주인(Flyway). header 모드.
+ports:
+  http: 8080
+  management: 9091
+probe:
+  type: http
+  port: management
+
+secretEnv:
+  JWT_SECRET: JWT_SECRET
+  SERVICE_API_KEY: SERVICE_API_KEY
+
+env:
+  SERVER_PORT: "8080"
+  MANAGEMENT_PORT: "9091"
+  APP_AUTH_MODE: header
+  RECOMMENDATION_BASE_URL: http://recommendation-app:8000   # 없어도 홈은 뜬다(fail-open)

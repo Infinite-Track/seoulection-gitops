@@ -1,0 +1,60 @@
+# 6단계. 우리 앱 identity — env 는 docker-compose-local.yml 의 identity-app.environment 를 옮긴 것
+# 먼저 할 것:
+#   docker compose -f $SERVER/docker-compose-local.yml build identity-app gateway
+#   k3d image import -c study seoulection-server-v2-identity-app seoulection-server-v2-gateway
+#   kubectl create secret generic app-secrets \
+#     --from-literal=JWT_SECRET="$(grep '^JWT_SECRET=' $SERVER/.env | cut -d= -f2-)" \
+#     --from-literal=SERVICE_API_KEY="$(grep '^SERVICE_API_KEY=' $SERVER/.env | cut -d= -f2-)"
+#   ⚠️ .env 를 통째로(--from-env-file) 넣지 말 것 — AWS 키 같은 운영 자격증명까지 들어간다.
+# 확인: kubectl logs -f deploy/identity-app  →  Flyway 로그 뒤 "Started ..."
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity-app
+  template:
+    metadata:
+      labels:
+        app: identity-app
+    spec:
+      containers:
+        - name: app
+          image: seoulection-server-v2-identity-app:latest
+          imagePullPolicy: IfNotPresent   # 🔴 :latest 의 기본값은 "항상 인터넷에서 받기" → import 한 이미지를 못 쓴다
+          ports:
+            - containerPort: 8083
+          envFrom:
+            - secretRef:
+                name: app-secrets         # Secret 의 키 전부를 환경변수로 (JWT_SECRET, SERVICE_API_KEY)
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://postgres:5432/identity-db"   # postgres = 04 의 Service 이름
+            - name: SPRING_DATASOURCE_USERNAME
+              value: postgres
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: ""
+            - name: REDIS_HOST
+              value: redis                # redis = 03 의 Service 이름
+            - name: REDIS_PORT
+              value: "6379"               # env 값은 문자열이라 숫자도 따옴표
+            - name: SPRING_FLYWAY_ENABLED
+              value: "true"
+          resources:
+            requests:
+              memory: 384Mi               # 스케줄러가 "최소 이만큼 남은 노드"를 고르는 기준
+            limits:
+              memory: 640Mi               # 넘으면 OOMKilled
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-app     # gateway 가 http://identity-app:8083 으로 부른다
+spec:
+  selector:
+    app: identity-app
+  ports:
+    - port: 8083

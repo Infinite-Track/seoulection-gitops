@@ -1,0 +1,25 @@
+# 기본값 — 모든 앱이 같은 값은 여기 한 번만 쓴다.
+# 앱별 파일(../values/<앱>.yaml)에 같은 키를 쓰면 그 값이 이긴다.
+
+replicas: 1
+
+image:
+  repository: ""            # 앱별 파일에서 반드시 채운다
+  tag: latest
+  pullPolicy: IfNotPresent  # 🔴 k3d image import 로 넣은 이미지를 쓰려면 필요하다 (05·06 에서 매번 쓰던 줄)
+
+port: 8080                  # 컨테이너 포트 = Service 포트
+
+secretName: app-secrets     # envFrom 으로 넣을 Secret. 비우면("") envFrom 자체가 빠진다
+
+env: {}                     # 앱별 환경변수. KEY: value 로 쓰면 템플릿이 - name/value 로 펼친다
+
+resources:
+  requests:
+    memory: 384Mi
+  limits:
+    memory: 640Mi
+
+ingress:
+  enabled: false            # 🔴 기본은 꺼 둔다 — 밖으로 여는 문은 gateway 하나뿐이어야 한다
+  host: ""

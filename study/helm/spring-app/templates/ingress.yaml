@@ -1,0 +1,20 @@
+{{- /* ingress.enabled 가 true 인 앱(gateway)만 만들어진다. 나머지 앱은 이 파일 전체가 비어서 아무것도 생기지 않는다. */}}
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ required "ingress.enabled 이면 ingress.host 가 필요하다" .Values.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port:
+                  number: {{ .Values.port }}
+{{- end }}

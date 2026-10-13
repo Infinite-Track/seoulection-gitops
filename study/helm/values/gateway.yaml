@@ -1,0 +1,15 @@
+# gateway 만의 값 — 06-gateway.yaml 의 Deployment + 07-ingress.yaml 을 대신한다.
+image:
+  repository: seoulection-server-v2-gateway
+
+port: 8084
+
+env:
+  GATEWAY_IDENTITY_URI: http://identity-app:8083
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+
+# 앱 중 유일하게 Ingress 를 켠다 — 밖에서 들어오는 문은 gateway 하나뿐이다.
+ingress:
+  enabled: true
+  host: api.127.0.0.1.sslip.io

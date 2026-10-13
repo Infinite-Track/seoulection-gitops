@@ -1,0 +1,24 @@
+# product-admin — 상품 쓰기 쪽 내부 API(/internal/admin/v1/**). 사용자 트래픽도 게이트웨이도 오지 않는다.
+# 🔴 Flyway 를 돌리지 않는다 — product-app 이 마이그레이션을 끝낸 뒤에야 정상 동작한다.
+#    쿠버네티스에는 depends_on 이 없어서, 먼저 뜨면 실패 → 재시작을 몇 번 하다가 정상이 된다.
+ports:
+  http: 8080
+  management: 9091
+probe:
+  type: http
+  port: management
+
+javaOpts: "-Xmx256m"        # 백오피스 한 명이 쓰는 서비스 — 힙을 작게
+resources:
+  requests:
+    cpu: 50m
+    memory: 320Mi
+  limits:
+    memory: 512Mi
+
+secretEnv:
+  SERVICE_API_KEY: SERVICE_API_KEY
+
+env:
+  SERVER_PORT: "8080"
+  MANAGEMENT_PORT: "9091"

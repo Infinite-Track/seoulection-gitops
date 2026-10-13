@@ -1,0 +1,14 @@
+# identity-app 만의 값 — 05-identity-app.yaml 의 60줄 중 앱마다 다른 부분만 남았다.
+# 나머지(pullPolicy·Secret·메모리 등)는 ../spring-app/values.yaml 의 기본값을 쓴다.
+image:
+  repository: seoulection-server-v2-identity-app
+
+port: 8083
+
+env:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/identity-db
+  SPRING_DATASOURCE_USERNAME: postgres
+  SPRING_DATASOURCE_PASSWORD: ""
+  REDIS_HOST: redis
+  REDIS_PORT: 6379            # 따옴표 없어도 된다 — 템플릿의 quote 가 붙인다
+  SPRING_FLYWAY_ENABLED: true

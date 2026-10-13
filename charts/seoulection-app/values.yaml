@@ -1,0 +1,69 @@
+# 기본값 — 모든 앱·모든 환경이 같은 값은 여기 한 번만 쓴다.
+# 덮어쓰는 순서: 이 파일 < values/<앱>.yaml < values/<환경>/<앱>.yaml < --set
+
+replicas: 1
+
+image:
+  repository: ""            # 환경별 파일에서 반드시 채운다 (로컬 이미지 이름 / ECR 주소)
+  tag: ""                   # 🔴 latest 금지 — 어떤 버전인지 지목할 수 없어 롤백 대상을 못 정한다
+  pullPolicy: IfNotPresent
+
+# 컨테이너 시작 명령을 바꿀 때만 쓴다 (예: recommendation 의 "마이그레이션 → 서버 시작")
+command: []
+
+ports:
+  http: 8080                # 앱이 듣는 포트 = Service 포트
+  management: null          # actuator 를 별도 포트로 여는 앱만 (skin·product·product-admin = 9091)
+
+# JVM 앱만. 컨테이너 메모리 limit 의 75% 를 힙으로 — 나머지는 메타스페이스·스레드·버퍼 몫이다.
+# Python 앱은 values 에서 "" 로 비운다.
+javaOpts: "-XX:MaxRAMPercentage=75"
+
+env: {}                     # 일반 환경변수. KEY: value
+
+secretName: app-secrets     # secretEnv 가 값을 꺼내 올 Secret
+secretEnv: {}               # 환경변수이름: Secret 의 키. 🔴 필요한 키만 골라 준다 (envFrom 으로 통째로 주지 않는다)
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 640Mi           # 넘으면 OOMKilled. CPU limit 은 걸지 않는다 (JVM 기동이 스로틀링으로 느려진다)
+
+# 헬스체크. type: tcp(포트가 열렸나) | http(경로가 200 인가)
+#   actuator 가 없는 앱(gateway·identity·notification)은 tcp, 있는 앱은 http + management 포트.
+probe:
+  type: tcp
+  port: http                            # 포트 "이름" — http | management
+  livenessPath: /actuator/health/liveness
+  readinessPath: /actuator/health/readiness
+  startupFailureThreshold: 36           # 5초 x 36 = 최대 3분 기동 대기 (JVM 여러 개가 동시에 뜨면 느리다)
+
+# 종료할 때 Service·ALB 에서 빠지는 시간을 벌어 준다 — 그 사이 들어온 요청이 끊기지 않게.
+preStopSleepSeconds: 5
+terminationGracePeriodSeconds: 30
+
+# 배치 규칙 — 운영 values 에서 앱 노드 그룹(role=app)을 지정한다
+nodeSelector: {}
+tolerations: []
+topologySpread:
+  enabled: true             # AZ 에 고르게. 못 맞추면 그래도 배치(ScheduleAnyway) — 노드 하나인 로컬에서도 뜬다
+
+# replicas 가 2 이상일 때만 만들어진다 (1 이면 무중단을 보장할 수 없고, 노드 drain 만 막는다)
+pdb:
+  enabled: true
+  maxUnavailable: 1
+
+# AWS 권한(Pod Identity)이 필요한 앱만 켠다. 역할 연결은 Terraform 이 이 이름으로 한다.
+serviceAccount:
+  create: false
+  name: ""
+
+podAnnotations: {}
+
+ingress:
+  enabled: false            # 🔴 기본은 꺼 둔다 — 밖으로 여는 문은 gateway 하나뿐이어야 한다
+  className: ""             # 로컬 traefik / 운영 alb
+  annotations: {}
+  host: ""

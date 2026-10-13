@@ -1,0 +1,9 @@
+image:
+  repository: seoulection-server-v2-identity-app
+  tag: latest
+env:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres.database:5432/identity-db
+  SPRING_DATASOURCE_USERNAME: postgres
+  SPRING_DATASOURCE_PASSWORD: ""   # 로컬 postgres 는 trust 인증. 🔴 운영에서는 Secret 의 비밀번호
+  REDIS_HOST: redis.database
+  REDIS_PORT: "6379"

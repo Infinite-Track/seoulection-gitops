@@ -1,0 +1,19 @@
+# 3단계. ReplicaSet — "이 라벨을 가진 Pod 가 N개 있어야 한다"를 지켜 준다
+# 확인: Pod 에서 app 라벨을 떼면(kubectl label pod/<이름> app-) ReplicaSet 이 새 Pod 를 하나 더 만든다.
+apiVersion: apps/v1         # ReplicaSet 은 apps 그룹
+kind: ReplicaSet
+metadata:
+  name: redis-rs
+spec:
+  replicas: 1               # 원하는 Pod 개수
+  selector:                 # 어떤 Pod 를 "내 것"으로 셀지
+    matchLabels:
+      app: redis
+  template:                 # 모자라면 이 틀로 Pod 를 찍어낸다
+    metadata:
+      labels:
+        app: redis          # 🔴 위 selector 와 반드시 같아야 한다
+    spec:
+      containers:
+        - name: redis
+          image: redis:8

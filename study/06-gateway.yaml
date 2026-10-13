@@ -1,0 +1,64 @@
+# 7단계. gateway — 밖으로 여는 방법 두 가지(NodePort, LoadBalancer)를 비교한다
+# 확인:
+#   curl localhost:31000/api/v1/legal/terms   (NodePort)
+#   curl localhost:3300/api/v1/legal/terms    (LoadBalancer)
+# 8단계에서 Ingress 로 바꾼 뒤 아래 두 Service 는 지운다: kubectl delete svc gateway-np gateway-lb
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+        - name: app
+          image: seoulection-server-v2-gateway:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8084
+          envFrom:
+            - secretRef:
+                name: app-secrets         # JWT_SECRET — identity 와 같은 값이어야 토큰이 통한다
+          env:
+            - name: GATEWAY_IDENTITY_URI
+              value: "http://identity-app:8083"   # 05 의 Service 이름
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
+          resources:
+            requests:
+              memory: 384Mi
+            limits:
+              memory: 640Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-np
+spec:
+  type: NodePort
+  selector:
+    app: gateway
+  ports:
+    - port: 8084
+      nodePort: 31000    # 클러스터 만들 때 Mac 과 연결해 둔 포트
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-lb
+spec:
+  type: LoadBalancer
+  selector:
+    app: gateway
+  ports:
+    - port: 3300         # 밖에서 받을 포트 (Mac 의 3000 은 Node 개발 서버가 써서 3300)
+      targetPort: 8084   # gateway Pod 의 실제 포트
