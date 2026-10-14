@@ -57,7 +57,24 @@ kubectl -n argocd rollout status statefulset/argocd-application-controller
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo   # admin 초기 비밀번호
 kubectl -n argocd port-forward svc/argocd-server 8443:80                                                     # http://localhost:8443
 ```
-이 저장소는 private 이라 ArgoCD 가 읽을 **읽기 전용 Deploy Key** 가 필요하다 — 사람이 만든다. 어떤 Application 을 두는지는 `argocd/`(다음 단계).
+이 저장소는 private 이라 ArgoCD 가 읽을 권한이 필요하다. 조직 정책이 Deploy Key 를 막아 두어 **GitHub App** 으로 한다(조직 owner 가 만든다).
+- App 만들기: https://github.com/organizations/Infinite-Track/settings/apps/new — Webhook 끔, Repository permissions 는 Contents: Read-only 만
+- App 페이지에서 App ID 적어 두고, Private keys → Generate 로 .pem 내려받기 (🔴 Git 에 넣지 않는다)
+- Install App → Only select repositories → seoulection-gitops. 설치 뒤 주소 끝의 숫자가 Installation ID
+- 값은 금고(Secrets Manager `seoulection/prod/argocd-github-app`, 키 `appId`·`installationId`·`privateKey`)에 넣고,
+  Secret 은 `scripts/create-prod-secrets.sh` 가 만든다. 🔴 이 금고 자리는 infra Terraform 이 아니라 CLI 로 만들었다(ManagedBy=manual) — 나중에 Terraform import 대상.
+```bash
+mv ~/Downloads/argocd-seoulection*.pem ~/.ssh/argocd-github-app.pem && chmod 600 ~/.ssh/argocd-github-app.pem
+APP_ID=123456 INST_ID=12345678            # 🔴 꺾쇠 없이 숫자만. <...> 를 그대로 치면 zsh 가 리디렉션으로 읽는다
+SECRET_JSON=$(python3 -c 'import json,sys; print(json.dumps({"appId": sys.argv[1], "installationId": sys.argv[2], "privateKey": open(sys.argv[3]).read()}))' "$APP_ID" "$INST_ID" ~/.ssh/argocd-github-app.pem)
+echo "${#SECRET_JSON} bytes"                 # 0 이면 위에서 실패한 것 — pem 경로·ID 확인. 비밀값은 화면에 찍지 않는다
+aws secretsmanager create-secret --profile seoulection --region us-east-1 \
+  --name seoulection/prod/argocd-github-app --description "appId, installationId, privateKey - ArgoCD reads gitops repo" \
+  --tags Key=ManagedBy,Value=manual --secret-string "$SECRET_JSON"
+unset SECRET_JSON
+AWS_PROFILE=seoulection scripts/create-prod-secrets.sh      # argocd/repo-seoulection-gitops 가 만들어진다
+```
+http://localhost:8443/settings/repos 에 Successful 이 보이면 된다. 등록 뒤 `kubectl apply -f argocd/root.yaml` — 자세한 건 [../argocd/README.md](../argocd/README.md).
 
 ## 4. ALB Controller 설치
 
@@ -113,4 +130,4 @@ curl -s http://<ALB 주소>/api/v1/legal/terms | head -c 300
 - External Secrets, 앱 전용 DB 계정
 - NetworkPolicy (VPC CNI 에서 켜져 있음 — 정책만 쓰면 된다)
 - 데이터 파이프라인을 EKS 안으로
-- 수동으로 만든 AWS 리소스의 Terraform import: ECR 2개, EBS CSI 역할·애드온
+- 수동으로 만든 AWS 리소스의 Terraform import: ECR 2개, EBS CSI 역할·애드온, Secrets Manager `seoulection/prod/argocd-github-app`

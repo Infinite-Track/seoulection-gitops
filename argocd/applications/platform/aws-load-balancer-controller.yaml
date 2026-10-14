@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git            # values 는 이 저장소에서
+      targetRevision: main
+      ref: values
+    - repoURL: https://aws.github.io/eks-charts
+      chart: aws-load-balancer-controller
+      targetRevision: 3.6.0            # = helm --version. 올릴 때 여기만 바꾼다
+      helm:
+        releaseName: aws-load-balancer-controller             # 🔴 helm CLI 로 설치한 릴리스 이름과 같아야 같은 리소스를 인수한다
+        valueFiles:
+          - $values/platform/aws-load-balancer-controller.values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true        # CRD 처럼 큰 리소스의 annotation 한도(256KB) 문제를 피한다
+

@@ -24,6 +24,9 @@ seoulection-gitops/
 │   ├── <앱>.yaml                     앱 구조: 포트·probe·인증 모드·다른 앱 주소·필요한 Secret 키
 │   ├── local/<앱>.yaml               로컬 k3d: 이미지·DB/Redis 주소·Ingress(traefik)
 │   └── prod/<앱>.yaml                운영 EKS: GHCR 이미지·RDS·Valkey·DocumentDB 주소·ALB Ingress
+├── argocd/                           ArgoCD 가 읽는 Application 들 — 무엇을 관리하는지는 argocd/README.md
+│   ├── root.yaml                     app-of-apps. 사람이 apply 하는 건 이것 하나
+│   └── applications/{platform,apps}/ 파일 하나 = helm 릴리스 하나
 ├── platform/                         클러스터 공용 리소스·운영 배포 순서(README.md)
 │   ├── metrics-server.values.yaml        kubectl top · HPA 용 현재 CPU·메모리 API
 │   ├── argocd.values.yaml                Git → 클러스터 동기화 컨트롤러 (화면은 port-forward 로만)

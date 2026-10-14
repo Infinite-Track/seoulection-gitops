@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: notification-app
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # 플랫폼(0) 다음
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git
+      targetRevision: main
+      path: charts/seoulection-app
+      helm:
+        releaseName: notification-app             # = helm CLI 릴리스 이름
+        valueFiles:                   # 순서 = 덮어쓰기 순서 (README 의 values 규칙과 같다)
+          - $values/values/notification-app.yaml
+          - $values/values/prod/notification-app.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: seoulection
+  syncPolicy:
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
