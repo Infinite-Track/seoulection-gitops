@@ -7,6 +7,8 @@ ports:
 probe:
   type: http
   port: management
+serviceMonitor:
+  enabled: true                 # /actuator/prometheus → Prometheus (kube-prometheus-stack)
 
 javaOpts: "-Xmx256m"        # 백오피스 한 명이 쓰는 서비스 — 힙을 작게
 resources:

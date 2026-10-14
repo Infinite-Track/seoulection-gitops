@@ -1,0 +1,89 @@
+# 모니터링 — kube-prometheus-stack 92.6.0 (Prometheus Operator v0.94.1). 네임스페이스 monitoring.
+#   한 차트에 Prometheus(저장·수집) · Grafana(화면) · Alertmanager(알림) · node-exporter(호스트) · kube-state-metrics(k8s 객체 상태)
+#   · Operator(위 것들을 CRD 로 관리) 가 들어 있다. 설치는 ArgoCD(argocd/applications/platform/kube-prometheus-stack.yaml).
+#
+# 접속은 port-forward 로만 — 🔴 Prometheus 에는 인증이 없고 Grafana 는 admin 하나뿐이라 밖으로 열지 않는다.
+#   kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80        → http://localhost:3000
+#   kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090   → http://localhost:9090
+#   Grafana admin 비밀번호: Secret monitoring/grafana-admin (scripts/create-prod-secrets.sh 가 만든다)
+#
+# 앱 지표는 앱 차트의 ServiceMonitor(values 의 serviceMonitor.enabled) 가 /actuator/prometheus 를 긁게 한다.
+# 🔴 그래서 순서는 이 차트(CRD) 먼저 → 앱 Sync. 반대로 하면 앱의 ServiceMonitor 가 "kind 없음" 으로 실패한다.
+
+# ── EKS 에는 없는(=AWS 가 숨겨서 긁을 수 없는) 컨트롤 플레인 컴포넌트. 켜 두면 "Down" 알림만 계속 운다
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false                 # EKS 의 kube-proxy 는 127.0.0.1 에만 지표를 열어 못 긁는다
+
+# ── Operator
+prometheusOperator:
+  # 🔴 admission webhook 끔 — ALB Controller 와 같은 문제: 차트가 webhook 인증서를 렌더링마다 새로 만들어 ArgoCD 에서 영원히 OutOfSync.
+  #    잃는 것은 PrometheusRule 문법 검증뿐(틀린 룰은 Operator 로그에 에러로 남는다).
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false               # webhook 이 없으니 Operator 의 TLS 도 끈다 (켜 두면 인증서 Secret 을 찾다 멈춘다)
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+# ── Prometheus
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 30s          # = 저장 비용. 15s 면 시계열당 데이터가 두 배. "언제 무슨 일이 있었나" 엔 30s 로 충분
+    retention: 15d
+    retentionSize: 18GB          # 디스크(20Gi) 가 차기 전에 오래된 것부터 지운다
+    externalLabels:
+      env: prod                  # 대시보드·알림에 어느 환경인지 남는다
+    # 🔴 false 가 핵심. 기본값 true 는 "이 차트의 release 라벨이 붙은 ServiceMonitor 만 본다" 라서 앱 차트가 만든 것을 무시한다
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false     # Strimzi(카프카) 지표는 PodMonitor 로 온다
+    ruleSelectorNilUsesHelmValues: false
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3  # 운영 기본 StorageClass (platform/storageclass-gp3.yaml, Retain)
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 20Gi
+    resources:
+      requests: { cpu: 200m, memory: 1Gi }
+      limits: { memory: 2Gi }    # 넘으면 OOMKilled. 시계열이 늘면 여기부터 올린다
+
+# ── Grafana
+grafana:
+  admin:
+    existingSecret: grafana-admin   # 사람이 만든다(scripts/create-prod-secrets.sh). 차트 기본 비밀번호(prom-operator)를 쓰지 않는다
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsTimezone: Asia/Seoul
+  persistence:
+    enabled: false               # 대시보드는 차트 기본 + 나중에 Git(ConfigMap) 으로. 🔴 화면에서 직접 만든 대시보드는 재시작 때 사라진다
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+# ── Alertmanager — 지금은 받는 곳(Slack 등) 없이 UI 에서만 본다. 수신처는 다음 단계
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 20m, memory: 64Mi }
+      limits: { memory: 128Mi }
+
+# ── 호스트·k8s 객체 지표 (작다)
+nodeExporter:
+  enabled: true
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 64Mi }
+kube-state-metrics:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 128Mi }

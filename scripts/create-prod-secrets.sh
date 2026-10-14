@@ -122,3 +122,14 @@ k -n argocd create secret generic repo-seoulection-gitops \
 # 이 라벨이 있어야 ArgoCD 가 "저장소 인증 정보" 로 알아본다
 k -n argocd label secret repo-seoulection-gitops argocd.argoproj.io/secret-type=repository --overwrite >/dev/null
 echo "적용  argocd/repo-seoulection-gitops"
+
+# ── Grafana admin (monitoring/grafana-admin) — 금고에 둘 만큼 중요하지 않아 없을 때만 난수로 만들고, 있으면 그대로 둔다
+k create namespace monitoring --dry-run=client -o yaml | k apply -f - >/dev/null
+if k -n monitoring get secret grafana-admin >/dev/null 2>&1; then
+  echo "유지  monitoring/grafana-admin (이미 있음)"
+else
+  k -n monitoring create secret generic grafana-admin \
+    --from-literal=admin-user=admin \
+    --from-literal=admin-password="$(openssl rand -base64 24)" >/dev/null
+  echo "생성  monitoring/grafana-admin — 비밀번호: kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d"
+fi

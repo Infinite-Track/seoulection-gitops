@@ -20,6 +20,7 @@ seoulection-gitops/
 │           ├── pdb.yaml              replicas ≥ 2 일 때만
 │           ├── serviceaccount.yaml   serviceAccount.create 일 때만 (Pod Identity)
 │           └── ingress.yaml          ingress.enabled 일 때만 (gateway)
+│           └── servicemonitor.yaml   serviceMonitor.enabled + management 포트일 때만 (Prometheus 가 긁는다)
 ├── values/
 │   ├── <앱>.yaml                     앱 구조: 포트·probe·인증 모드·다른 앱 주소·필요한 Secret 키
 │   ├── local/<앱>.yaml               로컬 k3d: 이미지·DB/Redis 주소·Ingress(traefik)
@@ -30,6 +31,7 @@ seoulection-gitops/
 ├── platform/                         클러스터 공용 리소스·운영 배포 순서(README.md)
 │   ├── metrics-server.values.yaml        kubectl top · HPA 용 현재 CPU·메모리 API
 │   ├── argocd.values.yaml                Git → 클러스터 동기화 컨트롤러 (화면은 port-forward 로만)
+│   ├── kube-prometheus-stack.values.yaml Prometheus·Grafana·Alertmanager (화면은 port-forward 로만)
 │   ├── aws-load-balancer-controller.values.yaml
 │   └── storageclass-gp3.yaml         운영 EKS 기본 StorageClass (EBS CSI 필요)
 ├── scripts/create-prod-secrets.sh    운영 앱 Secret (Secrets Manager 에서 읽음)
