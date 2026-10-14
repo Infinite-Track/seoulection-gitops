@@ -133,3 +133,14 @@ else
     --from-literal=admin-password="$(openssl rand -base64 24)" >/dev/null
   echo "생성  monitoring/grafana-admin — 비밀번호: kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d"
 fi
+
+# ── kafbat-ui 로그인 (kafka/kafbat-ui-auth) — Grafana 와 같은 방식. 키 이름이 곧 환경변수 이름이다
+k create namespace kafka --dry-run=client -o yaml | k apply -f - >/dev/null
+if k -n kafka get secret kafbat-ui-auth >/dev/null 2>&1; then
+  echo "유지  kafka/kafbat-ui-auth (이미 있음)"
+else
+  k -n kafka create secret generic kafbat-ui-auth \
+    --from-literal=SPRING_SECURITY_USER_NAME=admin \
+    --from-literal=SPRING_SECURITY_USER_PASSWORD="$(openssl rand -base64 24)" >/dev/null
+  echo "생성  kafka/kafbat-ui-auth — 비밀번호: kubectl -n kafka get secret kafbat-ui-auth -o jsonpath='{.data.SPRING_SECURITY_USER_PASSWORD}' | base64 -d"
+fi

@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kafbat-ui
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git            # values 는 이 저장소에서
+      targetRevision: main
+      ref: values
+    - repoURL: https://kafbat.github.io/helm-charts
+      chart: kafka-ui
+      targetRevision: 1.6.5             # = helm --version. 올릴 때 여기만 바꾼다
+      helm:
+        releaseName: kafbat-ui
+        valueFiles:
+          - $values/platform/kafbat-ui.values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true          # kafka 네임스페이스 — 카프카 관련(대시보드, 나중에 토픽 Job)을 모은다
+      - ServerSideApply=true

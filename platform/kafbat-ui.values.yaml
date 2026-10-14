@@ -1,0 +1,54 @@
+# Kafka 대시보드 — kafbat-ui (차트 kafbat-ui/kafka-ui 1.6.5, 앱 v1.5.0). 네임스페이스 kafka.
+#   카프카 자체는 클러스터 밖 EC2 3대(seoulection-prod-kafka-1/2/3, Docker apache/kafka 4.3.1, KRaft)에 있다 — 여기선 보는 화면만 띄운다.
+#   토픽·파티션·컨슈머 그룹·lag·메시지 내용을 본다. 설치는 ArgoCD(argocd/applications/platform/kafbat-ui.yaml).
+#
+# 접속은 port-forward 로만 — 🔴 토픽 생성·삭제·메시지 발행까지 되는 화면이라 밖으로 열지 않는다.
+#   kubectl -n kafka port-forward svc/kafbat-ui 8085:80   → http://localhost:8085
+#   로그인: Secret kafka/kafbat-ui-auth (scripts/create-prod-secrets.sh 가 만든다). 아이디 admin
+#
+# 연결 조건(infra, 이미 돼 있음): 카프카 EC2 SG 9092 ← EKS 노드 SG 허용, Private Hosted Zone kafka.internal 이 EKS VPC 에 연결.
+
+replicaCount: 1
+fullnameOverride: kafbat-ui         # Service 이름 = kafbat-ui
+
+image:
+  repository: kafbat/kafka-ui
+  tag: v1.5.0
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+
+envs:
+  config:
+    KAFKA_CLUSTERS_0_NAME: seoulection-prod
+    # 브로커의 advertised.listeners 가 BROKER://kafka-N.kafka.internal:9092 (PLAINTEXT, 인증 없음). 9093 은 컨트롤러 전용
+    KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
+    DYNAMIC_CONFIG_ENABLED: "false"   # 화면에서 클러스터 추가·수정 금지 — 설정은 Git 에서만
+    AUTH_TYPE: LOGIN_FORM
+    LOGGING_LEVEL_ROOT: INFO
+
+# 로그인 계정. Secret 의 키가 곧 환경변수 이름: SPRING_SECURITY_USER_NAME · SPRING_SECURITY_USER_PASSWORD
+existingSecret: kafbat-ui-auth
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 768Mi                     # JVM 앱. 토픽·메시지를 많이 열면 는다
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL

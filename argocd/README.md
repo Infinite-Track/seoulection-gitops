@@ -15,7 +15,11 @@ values 가 차트 디렉터리 밖에 있어서 **multi-source** 를 쓴다: 첫
 
 ```bash
 kubectl apply -f argocd/root.yaml
-kubectl -n argocd get applications          # root + 플랫폼 3 + 앱 7 = 11개, 처음엔 전부 OutOfSync 가 정상
+kubectl -n argocd get applications          # root + 플랫폼 + 앱 7. 처음엔 전부 OutOfSync 가 정상
+```
+Sync 는 화면 SYNC 버튼이나 아래 명령. 🔴 `kubectl patch` 는 Application 의 syncOptions 를 복사하지 않으니 직접 넣는다.
+```bash
+kubectl -n argocd patch application <이름> --type merge -p '{"operation":{"sync":{"syncOptions":["ServerSideApply=true","CreateNamespace=true"]}}}'
 ```
 
 이미 `helm upgrade --install` 로 떠 있는 것들은 **같은 releaseName·namespace** 라 ArgoCD 가 그대로 인수한다.

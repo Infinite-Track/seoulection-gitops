@@ -122,9 +122,13 @@ curl -s http://<ALB 주소>/api/v1/legal/terms | head -c 300
 새 부품은 `platform/<이름>.values.yaml` + `argocd/applications/platform/<이름>.yaml` 을 PR 로 올리고 머지한 뒤:
 ```bash
 kubectl -n argocd patch application root --type merge -p '{"operation":{"sync":{}}}'        # 1) root Sync → 새 Application 생성
-kubectl -n argocd patch application <이름> --type merge -p '{"operation":{"sync":{}}}'      # 2) 그 부품 Sync → 실제 설치
+kubectl -n argocd patch application <이름> --type merge \
+  -p '{"operation":{"sync":{"syncOptions":["ServerSideApply=true","CreateNamespace=true"]}}}'   # 2) 그 부품 Sync → 실제 설치
 ```
 🔴 자식 Application 파일(`argocd/applications/**`)을 고친 뒤에도 root 를 Sync 해야 자식 정의가 바뀐다. root 는 수동 Sync 다.
+🔴 `kubectl patch` 로 거는 Sync 는 Application 의 `syncPolicy.syncOptions` 를 **복사하지 않는다** — 옵션을 위처럼 직접 넣는다(화면 SYNC 버튼은 복사한다).
+   빠뜨리면 큰 CRD(kube-prometheus-stack·Strimzi 류)가 "annotations too long" 으로 실패한다.
+🔴 CRD 가 큰 차트를 더할수록 ArgoCD 컨트롤러 메모리가 는다(`platform/argocd.values.yaml`). 512Mi → kube-prometheus-stack 에서 OOMKilled 됐다.
 
 ### 모니터링 — kube-prometheus-stack (`platform/kube-prometheus-stack.values.yaml`)
 Prometheus(15일 보관, gp3 20Gi) · Grafana · Alertmanager · node-exporter · kube-state-metrics. 접속은 port-forward 로만.
@@ -141,6 +145,17 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:909
 - Operator admission webhook 끔 — 인증서를 렌더링마다 새로 만들어 ArgoCD 와 안 맞는다(ALB 와 같은 유형). PrometheusRule 문법 검증만 잃는다
 - 🔴 Grafana 에서 직접 만든 대시보드는 재시작 때 사라진다(persistence 끔). 남길 대시보드는 Git 의 ConfigMap 으로
 
+### 카프카 대시보드 — kafbat-ui (`platform/kafbat-ui.values.yaml`)
+카프카는 클러스터 밖 EC2 3대(`seoulection-prod-kafka-1/2/3`, Docker `apache/kafka:4.3.1`, KRaft, PLAINTEXT 9092). 클러스터엔 화면만.
+```bash
+AWS_PROFILE=seoulection scripts/create-prod-secrets.sh    # kafka/kafbat-ui-auth 가 없으면 난수로 만든다 (먼저)
+# → root Sync → kafbat-ui Sync
+kubectl -n kafka port-forward svc/kafbat-ui 8085:80       # http://localhost:8085, admin / 아래 비밀번호
+kubectl -n kafka get secret kafbat-ui-auth -o jsonpath='{.data.SPRING_SECURITY_USER_PASSWORD}' | base64 -d; echo
+```
+- 브로커 설정은 EC2 의 `/opt/kafka/config/server.properties`(compose 로 마운트). 보는 법: `aws ssm send-command --instance-ids <id> --document-name AWS-RunShellScript --parameters 'commands=["sudo grep -E \"^(listeners|advertised)\" /opt/kafka/config/server.properties"]'`
+- 브로커 지표(JMX exporter 9404)는 아직 없다 — SG 는 뚫려 있으니 EC2 에 exporter 를 붙이면 Prometheus `additionalScrapeConfigs` 로 긁을 수 있다
+
 ## 주의
 
 - 🔴 **RDS 관리자 비밀번호는 기본으로 7일마다 자동으로 바뀐다.** 바뀌면 DB 접속이 끊긴다 → `scripts/create-prod-secrets.sh` 를 다시 돌리고 `kubectl -n seoulection rollout restart deploy`. 근본 해결은 External Secrets(infra 다음 일 B)
@@ -153,6 +168,7 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:909
 - 도메인·ACM 인증서 → gateway Ingress 를 HTTPS(443) + ssl-redirect 로
 - External Secrets, 앱 전용 DB 계정
 - Alertmanager 수신처(Slack 등)·Grafana 대시보드를 Git 으로·Grafana persistence
+- 카프카 브로커 지표(JMX exporter 9404) → Prometheus, Strimzi 대시보드 류
 - NetworkPolicy (VPC CNI 에서 켜져 있음 — 정책만 쓰면 된다)
 - 데이터 파이프라인을 EKS 안으로
 - 수동으로 만든 AWS 리소스의 Terraform import: ECR 2개, EBS CSI 역할·애드온, Secrets Manager `seoulection/prod/argocd-github-app`
