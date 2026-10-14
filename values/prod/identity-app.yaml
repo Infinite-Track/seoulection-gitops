@@ -8,9 +8,16 @@ secretEnv:
   JWT_SECRET: JWT_SECRET
   SERVICE_API_KEY: SERVICE_API_KEY
   SPRING_DATASOURCE_PASSWORD: IDENTITY_DB_PASSWORD
+  APPLE_PRIVATE_KEY: APPLE_PRIVATE_KEY   # Secrets Manager seoulection/prod/identity (.p8 내용)
 env:
   # RDS identity — 🔴 DB 이름이 identity_db 다(identity 는 Postgres 예약어라 RDS 가 거부했다). 로컬의 identity-db 와 다르다
   SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-identity.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/identity_db
   SPRING_DATASOURCE_USERNAME: seoulection_admin   # ⚠️ 지금은 RDS 관리자 계정. 앱 전용 계정은 infra 의 다음 일(C)
   REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com
   REDIS_PORT: "6379"
+  # 구글 — 앱·웹과 같은 "웹 애플리케이션" 클라이언트 ID. ID 토큰의 aud 가 이 값이어야 한다(공개 값)
+  GOOGLE_CLIENT_ID: 559526214604-fhaoe022u7r84f0invvo73d21u6oflpv.apps.googleusercontent.com
+  # 애플 — 번들 ID(aud)·팀 ID·키 ID 는 공개 값. 비밀은 APPLE_PRIVATE_KEY(위 secretEnv)뿐
+  APPLE_CLIENT_ID: com.infinitetrack.myseoulection
+  APPLE_TEAM_ID: YPP6NPL2X6
+  APPLE_KEY_ID: XUJAMS3DAF
