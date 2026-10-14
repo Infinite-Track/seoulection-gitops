@@ -32,6 +32,7 @@ seoulection-gitops/
 │   ├── metrics-server.values.yaml        kubectl top · HPA 용 현재 CPU·메모리 API
 │   ├── argocd.values.yaml                Git → 클러스터 동기화 컨트롤러 (화면은 port-forward 로만)
 │   ├── kube-prometheus-stack.values.yaml Prometheus·Grafana·Alertmanager (화면은 port-forward 로만)
+│   ├── kafbat-ui.values.yaml             Kafka 대시보드 — 카프카 자체는 EC2 3대 (화면은 port-forward 로만)
 │   ├── aws-load-balancer-controller.values.yaml
 │   └── storageclass-gp3.yaml         운영 EKS 기본 StorageClass (EBS CSI 필요)
 ├── scripts/create-prod-secrets.sh    운영 앱 Secret (Secrets Manager 에서 읽음)
