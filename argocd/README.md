@@ -31,7 +31,8 @@ kubectl -n argocd delete secret -l owner=helm
 
 ## 바꾸는 법
 
-- 앱 이미지 올리기: `values/prod/<앱>.yaml` 의 `image.tag` 를 바꿔 PR → 머지 → ArgoCD 가 OutOfSync 표시 → Sync
+- 앱 이미지 올리기: `values/prod/<앱>.yaml` 의 `image.tag` 를 바꿔 PR → 머지 → **앱 7개는 자동 Sync**(3분 안에 적용, prune·selfHeal). 플랫폼은 수동 Sync
+- 🔴 앱 차트(`charts/seoulection-app`)를 고치면 머지 즉시 앱 7개에 다 적용된다 — 파드 템플릿이 바뀌는 변경이면 전부 순차 재시작
 - 차트 버전 올리기: `applications/platform/<이름>.yaml` 의 `targetRevision`
 - 새 부품 추가: `platform/<이름>.values.yaml` + `applications/platform/<이름>.yaml` → 머지 → 🔴 **root 를 Sync** 해야 Application 이 생긴다(root 는 수동) → 그 부품 Sync
 - `applications/**` 파일을 고쳤을 때도 root Sync 가 먼저다 — 자식 정의는 root 가 적용한다
