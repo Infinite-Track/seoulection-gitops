@@ -27,15 +27,17 @@ applicationSet:
   replicas: 0                      # 템플릿으로 Application 을 대량 생성하는 부품. 앱 7개는 app-of-apps 로 충분.
                                    # 이 차트엔 enabled 키가 없어 replicas 0 으로 끈다 (Deployment 는 남고 파드만 0)
 
-# requests 를 명시해야 스케줄러가 자리를 제대로 잡는다 (차트 기본값은 비어 있음). 합계 ≈ cpu 350m / mem 832Mi
+# requests 를 명시해야 스케줄러가 자리를 제대로 잡는다 (차트 기본값은 비어 있음). 합계 ≈ cpu 350m / mem 1.2Gi
 controller:                        # Git 과 클러스터를 비교·적용하는 본체. 가장 많이 쓴다
   resources:
-    requests: { cpu: 100m, memory: 256Mi }
-    limits: { memory: 512Mi }
-repoServer:                        # Git clone + helm template 렌더링
+    requests: { cpu: 100m, memory: 512Mi }
+    # 🔴 512Mi 로 두었다가 kube-prometheus-stack(1.2MB 짜리 CRD ×3 + PrometheusRule 30개)을 올리는 순간 OOMKilled 가 반복됐다.
+    #    컨트롤러는 클러스터의 관리 리소스를 전부 메모리에 캐시한다 — CRD 가 큰 차트(카프카 Strimzi 도)를 더할수록 여기를 올린다.
+    limits: { memory: 1536Mi }
+repoServer:                        # Git clone + helm template 렌더링 — 차트가 커지면(kube-prometheus-stack) 렌더링 메모리도 는다
   resources:
     requests: { cpu: 100m, memory: 256Mi }
-    limits: { memory: 512Mi }
+    limits: { memory: 768Mi }
 server:                            # API + 화면
   resources:
     requests: { cpu: 50m, memory: 128Mi }
