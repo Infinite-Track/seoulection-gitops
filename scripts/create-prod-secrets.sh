@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# 운영 EKS 의 앱 비밀값 Secret(seoulection/app-secrets)을 만든다. 화면·파일에 비밀번호를 남기지 않는다.
+#
+# 값을 어디서 가져오나
+#   RDS 비밀번호        Secrets Manager — RDS 가 만든 관리자 비밀번호(infra Terraform, manage_master_user_password)
+#   DocumentDB 비밀번호 Secrets Manager — DocumentDB 가 만든 관리자 비밀번호(위와 같은 방식)
+#   JWT_SECRET · SERVICE_API_KEY  이미 있으면 그대로, 없으면 새로 만든다(로컬 .env 값을 운영에 쓰지 않는다)
+#
+# 만드는 키
+#   JWT_SECRET · SERVICE_API_KEY
+#   IDENTITY_DB_PASSWORD · SKIN_DB_PASSWORD · PRODUCT_DB_PASSWORD · NOTIFICATION_DB_PASSWORD
+#   RECOMMENDATION_DATABASE_URL     비밀번호가 든 접속 URL(파이썬 앱)
+#   SKIN_MONGODB_URI · ADMIN_MONGODB_URI   비밀번호가 든 DocumentDB URI
+#
+# 🔴 RDS 관리자 비밀번호는 기본으로 7일마다 자동으로 바뀐다. 바뀌면 이 스크립트를 다시 돌리고 앱을 재시작해야 한다
+#    (kubectl -n seoulection rollout restart deploy). 근본 해결은 External Secrets(infra 의 다음 일 B).
+# 🔴 GHCR 이미지 받기용 Secret(ghcr)은 만들지 않는다 — GitHub 토큰은 사람이 직접 넣는다(platform/README.md).
+#
+# 실행: AWS_PROFILE=seoulection scripts/create-prod-secrets.sh
+set -euo pipefail
+
+CONTEXT=${CONTEXT:-seoulection-prod}
+export AWS_PROFILE=${AWS_PROFILE:-seoulection}
+export AWS_REGION=${AWS_REGION:-us-east-1}
+k() { kubectl --context "$CONTEXT" "$@"; }
+
+[ "$(kubectl config current-context)" = "$CONTEXT" ] || { echo "현재 context 가 $CONTEXT 가 아니다. 확인 후 다시 실행."; exit 1; }
+
+# 금고(Secrets Manager)에서 관리자 비밀번호 JSON({"username":..,"password":..})의 password 만 꺼낸다
+secret_password() {
+  aws secretsmanager get-secret-value --secret-id "$1" --query SecretString --output text \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["password"], end="")'
+}
+rds_password() {
+  arn=$(aws rds describe-db-instances --db-instance-identifier "seoulection-$1" \
+          --query 'DBInstances[0].MasterUserSecret.SecretArn' --output text)
+  secret_password "$arn"
+}
+docdb_password() {
+  arn=$(aws docdb describe-db-clusters --db-cluster-identifier "seoulection-$1-docdb" \
+          --query 'DBClusters[0].MasterUserSecret.SecretArn' --output text)
+  secret_password "$arn"
+}
+urlencode() { python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""), end="")' "$1"; }
+existing() { k -n seoulection get secret app-secrets -o "jsonpath={.data.$1}" 2>/dev/null | base64 -d 2>/dev/null || true; }
+
+k create namespace seoulection --dry-run=client -o yaml | k apply -f - >/dev/null
+
+echo "RDS 비밀번호 읽는 중"
+PG_IDENTITY=$(rds_password identity)
+PG_SKIN=$(rds_password skin)
+PG_PRODUCT=$(rds_password product)
+PG_NOTIFICATION=$(rds_password notification)
+PG_RECOMMENDATION=$(rds_password recommendation)
+
+echo "DocumentDB 비밀번호 읽는 중"
+DOC_SKIN=$(docdb_password skin)
+DOC_PRODUCT=$(docdb_password product)
+
+JWT=$(existing JWT_SECRET);      [ -n "$JWT" ] || JWT=$(openssl rand -base64 48 | tr -d '\n')
+SAK=$(existing SERVICE_API_KEY); [ -n "$SAK" ] || SAK=$(openssl rand -hex 24)
+
+PG_HOST=cuxsegmkeyfv.us-east-1.rds.amazonaws.com
+DOC_HOST=cluster-cuxsegmkeyfv.us-east-1.docdb.amazonaws.com
+# DocumentDB 접속 옵션 — 🔴 retryWrites=false 필수(재시도 쓰기를 지원하지 않는다). TLS 는 지금 꺼져 있다(파라미터 묶음).
+DOC_OPTS="replicaSet=rs0&readPreference=secondaryPreferred&retryWrites=false&authSource=admin"
+mongo_uri() {  # $1=클러스터(skin|product) $2=비밀번호 $3=DB 이름
+  echo "mongodb://seoulection_admin:$(urlencode "$2")@seoulection-$1-docdb.$DOC_HOST:27017/$3?$DOC_OPTS"
+}
+
+k -n seoulection create secret generic app-secrets \
+  --from-literal=JWT_SECRET="$JWT" \
+  --from-literal=SERVICE_API_KEY="$SAK" \
+  --from-literal=IDENTITY_DB_PASSWORD="$PG_IDENTITY" \
+  --from-literal=SKIN_DB_PASSWORD="$PG_SKIN" \
+  --from-literal=PRODUCT_DB_PASSWORD="$PG_PRODUCT" \
+  --from-literal=NOTIFICATION_DB_PASSWORD="$PG_NOTIFICATION" \
+  --from-literal=RECOMMENDATION_DATABASE_URL="postgresql://seoulection_admin:$(urlencode "$PG_RECOMMENDATION")@seoulection-recommendation.$PG_HOST:5432/recommendation" \
+  --from-literal=SKIN_MONGODB_URI="$(mongo_uri skin "$DOC_SKIN" skin-db)" \
+  --from-literal=ADMIN_MONGODB_URI="$(mongo_uri product "$DOC_PRODUCT" seoulection)" \
+  --dry-run=client -o yaml | k apply -f - >/dev/null
+
+# 키 이름만 센다(값은 읽지 않는다)
+count=$(k -n seoulection get secret app-secrets -o json | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]))')
+echo "적용  seoulection/app-secrets (키 ${count}개 — 9개여야 한다)"

@@ -1,0 +1,91 @@
+# 운영 EKS 배포 순서 (seoulection-prod, us-east-1)
+
+모든 명령은 저장소 루트에서. 🔴 매번 `kubectl config current-context` 가 `seoulection-prod` 인지 먼저 본다.
+
+## 누가 무엇을
+
+| 무엇 | 어디서 | 상태 |
+|---|---|---|
+| VPC·서브넷·NAT, EKS·노드 | infra 레포 Terraform | ✅ |
+| **RDS Postgres 5대**, **Valkey 3개**, **DocumentDB 2개** | infra 레포 Terraform (`envs/prod/data`) | ✅ |
+| ALB Controller 권한(IAM 역할 + Pod Identity) | infra 레포 Terraform (`envs/prod/platform`) | ✅ |
+| EBS CSI Driver + gp3 StorageClass | 수동(ManagedBy=manual) + `platform/storageclass-gp3.yaml` | ✅ (지금은 쓰는 곳 없음 — DB 가 전부 관리형) |
+| ALB Controller 설치 | 이 저장소(Helm) | 아래 2단계 |
+| 앱 Secret, 앱 7개 | 이 저장소 | 아래 3~5단계 |
+
+DB 는 **클러스터 안에 띄우지 않는다** — 전부 AWS 관리형이다.
+
+| 앱 | Postgres (RDS) | Redis (Valkey) | Mongo (DocumentDB) |
+|---|---|---|---|
+| gateway | — | auth | — |
+| identity | `seoulection-identity` / **`identity_db`** | auth | — |
+| skin | `seoulection-skin` / `skin` | skin | skin (`skin-db`) |
+| product | `seoulection-product` / `product` | auth | — |
+| product-admin | `seoulection-product` / `product` | — | product (`seoulection`) |
+| notification | `seoulection-notification` / `notification` | auth | — |
+| recommendation | `seoulection-recommendation` / `recommendation` | recommendation | — |
+
+## 1. 맥에서 EKS·AWS 접근
+
+SSO 프로필 `seoulection` (만료되면 `aws sso login --profile seoulection`).
+```bash
+aws eks update-kubeconfig --name seoulection-prod --region us-east-1 --alias seoulection-prod --profile seoulection
+kubectl config current-context        # seoulection-prod
+kubectl get nodes                     # 3대 Ready
+```
+
+## 2. ALB Controller 설치
+
+```bash
+helm repo add eks https://aws.github.io/eks-charts && helm repo update
+helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller --version 3.6.0 \
+  -n kube-system -f platform/aws-load-balancer-controller.values.yaml
+kubectl -n kube-system rollout status deploy/aws-load-balancer-controller
+```
+
+## 3. Secret
+
+앱 비밀값 — RDS·DocumentDB 비밀번호는 Secrets Manager 에서 읽고, JWT·서비스 키는 새로 만든다(다시 돌려도 안 바뀐다).
+```bash
+AWS_PROFILE=seoulection scripts/create-prod-secrets.sh
+```
+GHCR 이미지 받기용 — **사람이 직접**. GitHub 토큰(classic, `read:packages`)이 필요하다.
+```bash
+read -rs GHCR_TOKEN                     # 토큰을 붙여넣고 엔터 (화면·기록에 안 남는다)
+kubectl -n seoulection create secret docker-registry ghcr \
+  --docker-server=ghcr.io --docker-username=<GitHub 아이디> --docker-password="$GHCR_TOKEN"
+unset GHCR_TOKEN
+```
+
+## 4. 앱 7개
+
+```bash
+for app in identity-app gateway skin-app product-app product-admin notification-app recommendation-app; do
+  helm upgrade --install $app charts/seoulection-app -n seoulection \
+    -f values/$app.yaml -f values/prod/$app.yaml
+done
+kubectl -n seoulection get pods -o wide -w
+```
+빈 RDS 에 각 앱의 Flyway·migrate 가 테이블을 만든다. 처음 몇 번 재시작은 정상(서로를 기다리지 않고 뜬다).
+
+## 5. 확인
+
+```bash
+kubectl -n seoulection get ingress gateway         # ADDRESS 에 ALB 주소 (몇 분 걸린다)
+curl -s http://<ALB 주소>/api/v1/legal/terms | head -c 300
+```
+
+## 주의
+
+- 🔴 **RDS 관리자 비밀번호는 기본으로 7일마다 자동으로 바뀐다.** 바뀌면 DB 접속이 끊긴다 → `scripts/create-prod-secrets.sh` 를 다시 돌리고 `kubectl -n seoulection rollout restart deploy`. 근본 해결은 External Secrets(infra 다음 일 B)
+- 앱이 **DB 관리자 계정**(`seoulection_admin`)으로 붙는다 — 앱 전용 계정은 infra 다음 일 C
+- DocumentDB 는 **클러스터당 서버 1대** — 서버가 죽으면 새로 뜰 때까지 멈춘다. 전환 전에 2대로
+- Valkey·DocumentDB 는 **전송 암호화(TLS) 꺼짐** — 앱 설정과 함께 켜야 한다
+
+## 아직 없는 것 (실제 전환 전에)
+
+- 도메인·ACM 인증서 → gateway Ingress 를 HTTPS(443) + ssl-redirect 로
+- External Secrets, 앱 전용 DB 계정
+- NetworkPolicy (VPC CNI 에서 켜져 있음 — 정책만 쓰면 된다)
+- 데이터 파이프라인을 EKS 안으로
+- 수동으로 만든 AWS 리소스의 Terraform import: ECR 2개, EBS CSI 역할·애드온

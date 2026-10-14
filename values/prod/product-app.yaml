@@ -1,0 +1,15 @@
+image:
+  repository: ghcr.io/infinite-track/seoulection-product-catalog
+  tag: sha-93e187d
+imagePullSecrets:
+  - name: ghcr
+replicas: 2
+secretEnv:
+  JWT_SECRET: JWT_SECRET
+  SERVICE_API_KEY: SERVICE_API_KEY
+  SPRING_DATASOURCE_PASSWORD: PRODUCT_DB_PASSWORD
+env:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
+  SPRING_DATASOURCE_USERNAME: seoulection_admin
+  REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com    # header 모드라 거의 안 쓴다 — identity 와 같은 곳을 가리켜 둔다
+  REDIS_PORT: "6379"

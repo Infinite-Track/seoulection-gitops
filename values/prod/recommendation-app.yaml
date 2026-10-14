@@ -1,0 +1,10 @@
+image:
+  repository: ghcr.io/infinite-track/seoulection-recommendation
+  tag: sha-93e187d
+imagePullSecrets:
+  - name: ghcr
+replicas: 2
+secretEnv:
+  DATABASE_URL: RECOMMENDATION_DATABASE_URL   # RDS recommendation — 비밀번호가 URL 안에 있어 통째로 Secret
+env:
+  REDIS_URL: redis://seoulection-recommendation.m67ndq.ng.0001.use1.cache.amazonaws.com:6379/0   # 추천 제외 목록·비회원 정책

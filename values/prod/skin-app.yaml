@@ -1,0 +1,16 @@
+image:
+  repository: ghcr.io/infinite-track/seoulection-skin
+  tag: sha-93e187d
+imagePullSecrets:
+  - name: ghcr
+replicas: 2
+secretEnv:
+  JWT_SECRET: JWT_SECRET
+  SERVICE_API_KEY: SERVICE_API_KEY
+  SPRING_DATASOURCE_PASSWORD: SKIN_DB_PASSWORD
+  MONGODB_URI: SKIN_MONGODB_URI       # DocumentDB skin — 비밀번호가 든 URI 라 통째로 Secret
+env:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-skin.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/skin
+  SPRING_DATASOURCE_USERNAME: seoulection_admin
+  REDIS_HOST: seoulection-skin.m67ndq.ng.0001.use1.cache.amazonaws.com    # 분석 호출 한도. 죽으면 분석이 거부된다(fail-closed)
+  REDIS_PORT: "6379"

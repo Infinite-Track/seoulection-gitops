@@ -16,7 +16,10 @@ metadata:
 spec:
   ingressClassName: {{ required "ingress.enabled 이면 ingress.className 이 필요하다" .Values.ingress.className }}
   rules:
-    - host: {{ required "ingress.enabled 이면 ingress.host 가 필요하다" .Values.ingress.host }}
+    {{- /* host 를 비우면 도메인 조건 없이 받는다 — 도메인이 정해지기 전 ALB 주소로 접속할 때 */}}
+    - {{- with .Values.ingress.host }}
+      host: {{ . }}
+      {{- end }}
       http:
         paths:
           - path: /

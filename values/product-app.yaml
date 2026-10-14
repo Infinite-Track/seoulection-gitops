@@ -15,3 +15,10 @@ env:
   MANAGEMENT_PORT: "9091"
   APP_AUTH_MODE: header
   RECOMMENDATION_BASE_URL: http://recommendation-app:8000   # 없어도 홈은 뜬다(fail-open)
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 640Mi
+  limits:
+    memory: 1Gi

@@ -1,0 +1,22 @@
+# 운영 EKS — 이미지는 CD 가 GHCR 에 올린 것. 🔴 태그는 sha-<커밋> (latest 금지)
+image:
+  repository: ghcr.io/infinite-track/seoulection-gateway
+  tag: sha-93e187d
+imagePullSecrets:
+  - name: ghcr                # 사람이 직접 만든다 (platform/README.md 5단계)
+replicas: 2
+env:
+  # 🔴 identity 와 같은 Valkey(auth) — 갈리면 로그아웃·비밀번호 변경이 게이트웨이에 안 보인다
+  REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com
+  REDIS_PORT: "6379"
+ingress:
+  enabled: true
+  className: alb              # AWS Load Balancer Controller 가 ALB 를 만든다
+  host: ""                    # 도메인이 정해지면 채운다. 비어 있으면 ALB 주소로 접속
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing          # 인터넷 공개 (퍼블릭 서브넷, elb 태그)
+    alb.ingress.kubernetes.io/target-type: ip                  # ALB → 포드 IP 로 바로
+    alb.ingress.kubernetes.io/group.name: seoulection          # 앞으로 Ingress 가 늘어도 ALB 하나를 같이 쓴다
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'    # 🔴 도메인·ACM 인증서가 생기면 HTTPS 443 + ssl-redirect 로
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/success-codes: "200-499"         # gateway 에 actuator 가 없다 — 프로세스가 응답하면 정상
