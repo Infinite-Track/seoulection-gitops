@@ -1,5 +1,5 @@
 # app-of-apps — 이 하나를 kubectl apply 하면 argocd/applications/ 아래의 Application 전부를 ArgoCD 가 읽는다.
-# 🔴 수동 Sync (automated 없음). 처음엔 Diff 를 눈으로 보고 누른다. 익숙해지면 apps/ 쪽만 automated 로.
+# 🔴 root 와 플랫폼은 수동 Sync. apps/ 의 앱 7개만 automated (main 머지 = 배포).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

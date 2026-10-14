@@ -23,5 +23,9 @@ spec:
     server: https://kubernetes.default.svc
     namespace: seoulection
   syncPolicy:
+    # main 에 머지되면 3분 안에 자동 적용. 플랫폼(argocd·모니터링·카프카)은 수동 — 큰 변경은 Diff 를 눈으로 보고 누른다
+    automated:
+      prune: true                 # Git 에서 사라진 리소스는 클러스터에서도 지운다
+      selfHeal: true              # 누가 kubectl edit 로 바꾸면 Git 대로 되돌린다
     syncOptions:
       - ApplyOutOfSyncOnly=true
