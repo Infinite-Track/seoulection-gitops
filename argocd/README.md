@@ -33,5 +33,6 @@ kubectl -n argocd delete secret -l owner=helm
 
 - 앱 이미지 올리기: `values/prod/<앱>.yaml` 의 `image.tag` 를 바꿔 PR → 머지 → ArgoCD 가 OutOfSync 표시 → Sync
 - 차트 버전 올리기: `applications/platform/<이름>.yaml` 의 `targetRevision`
-- 새 부품 추가: `platform/<이름>.values.yaml` + `applications/platform/<이름>.yaml`. root 가 다음 주기(3분)에 읽는다
+- 새 부품 추가: `platform/<이름>.values.yaml` + `applications/platform/<이름>.yaml` → 머지 → 🔴 **root 를 Sync** 해야 Application 이 생긴다(root 는 수동) → 그 부품 Sync
+- `applications/**` 파일을 고쳤을 때도 root Sync 가 먼저다 — 자식 정의는 root 가 적용한다
 - 🔴 `kubectl edit`·`helm upgrade` 로 직접 바꾸지 않는다. ArgoCD 가 OutOfSync 로 잡고, Git 과 다르면 Git 이 이긴다

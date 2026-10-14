@@ -117,6 +117,30 @@ kubectl -n seoulection get ingress gateway         # ADDRESS 에 ALB 주소 (몇
 curl -s http://<ALB 주소>/api/v1/legal/terms | head -c 300
 ```
 
+## 8. ArgoCD 도입 뒤 추가된 부품 (helm 명령 없이 Git → ArgoCD)
+
+새 부품은 `platform/<이름>.values.yaml` + `argocd/applications/platform/<이름>.yaml` 을 PR 로 올리고 머지한 뒤:
+```bash
+kubectl -n argocd patch application root --type merge -p '{"operation":{"sync":{}}}'        # 1) root Sync → 새 Application 생성
+kubectl -n argocd patch application <이름> --type merge -p '{"operation":{"sync":{}}}'      # 2) 그 부품 Sync → 실제 설치
+```
+🔴 자식 Application 파일(`argocd/applications/**`)을 고친 뒤에도 root 를 Sync 해야 자식 정의가 바뀐다. root 는 수동 Sync 다.
+
+### 모니터링 — kube-prometheus-stack (`platform/kube-prometheus-stack.values.yaml`)
+Prometheus(15일 보관, gp3 20Gi) · Grafana · Alertmanager · node-exporter · kube-state-metrics. 접속은 port-forward 로만.
+```bash
+AWS_PROFILE=seoulection scripts/create-prod-secrets.sh    # monitoring/grafana-admin 이 없으면 난수로 만든다 (먼저)
+# → root Sync → kube-prometheus-stack Sync (CRD 가 생긴다) → 앱 Sync (skin·product·product-admin 의 ServiceMonitor 가 생긴다)
+kubectl -n monitoring get pods                             # operator·prometheus·grafana·alertmanager·kube-state-metrics·node-exporter×3
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80      # http://localhost:3000, admin / 아래 비밀번호
+kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090  # http://localhost:9090/targets 에서 skin-app 등이 UP 인지
+```
+- 앱 지표: 앱 차트의 `serviceMonitor.enabled`(management 포트 9091 이 있는 skin·product·product-admin) → `/actuator/prometheus`
+- EKS 가 숨긴 컨트롤 플레인(controller-manager·scheduler·etcd·kube-proxy) 스크레이프는 끔
+- Operator admission webhook 끔 — 인증서를 렌더링마다 새로 만들어 ArgoCD 와 안 맞는다(ALB 와 같은 유형). PrometheusRule 문법 검증만 잃는다
+- 🔴 Grafana 에서 직접 만든 대시보드는 재시작 때 사라진다(persistence 끔). 남길 대시보드는 Git 의 ConfigMap 으로
+
 ## 주의
 
 - 🔴 **RDS 관리자 비밀번호는 기본으로 7일마다 자동으로 바뀐다.** 바뀌면 DB 접속이 끊긴다 → `scripts/create-prod-secrets.sh` 를 다시 돌리고 `kubectl -n seoulection rollout restart deploy`. 근본 해결은 External Secrets(infra 다음 일 B)
@@ -128,6 +152,7 @@ curl -s http://<ALB 주소>/api/v1/legal/terms | head -c 300
 
 - 도메인·ACM 인증서 → gateway Ingress 를 HTTPS(443) + ssl-redirect 로
 - External Secrets, 앱 전용 DB 계정
+- Alertmanager 수신처(Slack 등)·Grafana 대시보드를 Git 으로·Grafana persistence
 - NetworkPolicy (VPC CNI 에서 켜져 있음 — 정책만 쓰면 된다)
 - 데이터 파이프라인을 EKS 안으로
 - 수동으로 만든 AWS 리소스의 Terraform import: ECR 2개, EBS CSI 역할·애드온, Secrets Manager `seoulection/prod/argocd-github-app`

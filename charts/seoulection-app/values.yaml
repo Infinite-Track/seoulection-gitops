@@ -66,6 +66,14 @@ serviceAccount:
 
 podAnnotations: {}
 
+# Prometheus 가 긁어 가게 할지. management 포트가 있는 앱(skin·product·product-admin)만 켠다 — values/<앱>.yaml 에서.
+# 🔴 kube-prometheus-stack(CRD) 가 먼저 떠 있어야 한다.
+serviceMonitor:
+  enabled: false
+  path: /actuator/prometheus
+  interval: 30s                     # kube-prometheus-stack 의 scrapeInterval 과 맞춘다
+
+
 ingress:
   enabled: false            # 🔴 기본은 꺼 둔다 — 밖으로 여는 문은 gateway 하나뿐이어야 한다
   className: ""             # 로컬 traefik / 운영 alb

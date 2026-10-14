@@ -5,6 +5,8 @@ ports:
 probe:
   type: http
   port: management
+serviceMonitor:
+  enabled: true                 # /actuator/prometheus → Prometheus (kube-prometheus-stack)
 
 secretEnv:
   JWT_SECRET: JWT_SECRET

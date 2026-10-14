@@ -13,7 +13,10 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "seoulection-app.labels" . | nindent 8 }}
+        {{- /* 🔴 파드에는 helm.sh/chart 를 붙이지 않는다 — 붙이면 차트 버전만 올려도 파드 템플릿이 바뀌어 앱 전부가 재시작된다 */}}
+        {{- include "seoulection-app.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/version: {{ .Values.image.tag | quote }}
+        app.kubernetes.io/part-of: seoulection
       {{- with .Values.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
