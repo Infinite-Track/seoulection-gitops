@@ -1,0 +1,16 @@
+# metrics-server — kubectl top · HPA 가 읽는 "지금" CPU·메모리 API (metrics.k8s.io).
+# 15초마다 kubelet 에 물어 현재 값만 메모리에 든다. 저장·과거·그래프는 없다 — 그건 Prometheus·Grafana 몫.
+#
+# 설치 (저장소 루트에서, context 가 seoulection-prod 인지 먼저 확인):
+#   helm upgrade --install metrics-server metrics-server/metrics-server -n kube-system --version 3.14.0 \
+#     -f platform/metrics-server.values.yaml
+#
+# EKS 는 kubelet 인증서가 정상이라 --kubelet-insecure-tls 가 필요 없다 (그건 k3d·minikube 용).
+# 나머지 기본값(15s 해상도, requests 100m/200Mi)은 그대로 쓴다.
+
+replicas: 2            # 1 이면 그 노드가 drain 되는 동안 kubectl top·HPA 가 눈을 감는다
+
+# replicas 2 만으로는 PDB 가 안 생긴다(차트 기본값 꺼짐). 노드 drain 때 둘이 동시에 내려가지 않게 켠다.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

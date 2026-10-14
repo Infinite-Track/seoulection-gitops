@@ -25,6 +25,7 @@ seoulection-gitops/
 │   ├── local/<앱>.yaml               로컬 k3d: 이미지·DB/Redis 주소·Ingress(traefik)
 │   └── prod/<앱>.yaml                운영 EKS: GHCR 이미지·RDS·Valkey·DocumentDB 주소·ALB Ingress
 ├── platform/                         클러스터 공용 리소스·운영 배포 순서(README.md)
+│   ├── metrics-server.values.yaml        kubectl top · HPA 용 현재 CPU·메모리 API
 │   ├── aws-load-balancer-controller.values.yaml
 │   └── storageclass-gp3.yaml         운영 EKS 기본 StorageClass (EBS CSI 필요)
 ├── scripts/create-prod-secrets.sh    운영 앱 Secret (Secrets Manager 에서 읽음)

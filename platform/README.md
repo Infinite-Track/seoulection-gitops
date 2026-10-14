@@ -10,8 +10,9 @@
 | **RDS Postgres 5대**, **Valkey 3개**, **DocumentDB 2개** | infra 레포 Terraform (`envs/prod/data`) | ✅ |
 | ALB Controller 권한(IAM 역할 + Pod Identity) | infra 레포 Terraform (`envs/prod/platform`) | ✅ |
 | EBS CSI Driver + gp3 StorageClass | 수동(ManagedBy=manual) + `platform/storageclass-gp3.yaml` | ✅ (지금은 쓰는 곳 없음 — DB 가 전부 관리형) |
-| ALB Controller 설치 | 이 저장소(Helm) | 아래 2단계 |
-| 앱 Secret, 앱 7개 | 이 저장소 | 아래 3~5단계 |
+| metrics-server (kubectl top · HPA) | 이 저장소(Helm) | 아래 2단계 |
+| ALB Controller 설치 | 이 저장소(Helm) | 아래 3단계 |
+| 앱 Secret, 앱 7개 | 이 저장소 | 아래 4~6단계 |
 
 DB 는 **클러스터 안에 띄우지 않는다** — 전부 AWS 관리형이다.
 
@@ -34,7 +35,17 @@ kubectl config current-context        # seoulection-prod
 kubectl get nodes                     # 3대 Ready
 ```
 
-## 2. ALB Controller 설치
+## 2. metrics-server
+
+`kubectl top` 과 HPA 가 읽는 현재 CPU·메모리 API. 가장 작고 의존성이 없어 먼저 올린다. 설정은 `platform/metrics-server.values.yaml`.
+```bash
+helm upgrade --install metrics-server metrics-server/metrics-server -n kube-system --version 3.14.0 \
+  -f platform/metrics-server.values.yaml
+kubectl -n kube-system rollout status deploy/metrics-server
+kubectl top nodes                     # 1분쯤 뒤부터 값이 나온다
+```
+
+## 3. ALB Controller 설치
 
 ```bash
 helm repo add eks https://aws.github.io/eks-charts && helm repo update
@@ -43,7 +54,7 @@ helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-contro
 kubectl -n kube-system rollout status deploy/aws-load-balancer-controller
 ```
 
-## 3. Secret
+## 4. Secret
 
 앱 비밀값 — RDS·DocumentDB 비밀번호는 Secrets Manager 에서 읽고, JWT·서비스 키는 새로 만든다(다시 돌려도 안 바뀐다).
 ```bash
@@ -57,7 +68,7 @@ kubectl -n seoulection create secret docker-registry ghcr \
 unset GHCR_TOKEN
 ```
 
-## 4. 앱 7개
+## 5. 앱 7개
 
 ```bash
 for app in identity-app gateway skin-app product-app product-admin notification-app recommendation-app; do
@@ -68,7 +79,7 @@ kubectl -n seoulection get pods -o wide -w
 ```
 빈 RDS 에 각 앱의 Flyway·migrate 가 테이블을 만든다. 처음 몇 번 재시작은 정상(서로를 기다리지 않고 뜬다).
 
-## 5. 확인
+## 6. 확인
 
 ```bash
 kubectl -n seoulection get ingress gateway         # ADDRESS 에 ALB 주소 (몇 분 걸린다)
