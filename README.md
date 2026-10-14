@@ -22,10 +22,12 @@ seoulection-gitops/
 │           └── ingress.yaml          ingress.enabled 일 때만 (gateway)
 ├── values/
 │   ├── <앱>.yaml                     앱 구조: 포트·probe·인증 모드·다른 앱 주소·필요한 Secret 키
-│   └── local/<앱>.yaml               로컬 k3d: 이미지·DB/Redis 주소·Ingress(traefik)
-│                                     (운영은 prod/<앱>.yaml 로 추가 예정 — ECR·운영 DB 주소·ALB)
-├── platform/                         클러스터 공용 리소스
+│   ├── local/<앱>.yaml               로컬 k3d: 이미지·DB/Redis 주소·Ingress(traefik)
+│   └── prod/<앱>.yaml                운영 EKS: GHCR 이미지·RDS·Valkey·DocumentDB 주소·ALB Ingress
+├── platform/                         클러스터 공용 리소스·운영 배포 순서(README.md)
+│   ├── aws-load-balancer-controller.values.yaml
 │   └── storageclass-gp3.yaml         운영 EKS 기본 StorageClass (EBS CSI 필요)
+├── scripts/create-prod-secrets.sh    운영 앱 Secret (Secrets Manager 에서 읽음)
 ├── local/
 │   └── database.yaml                 🔴 로컬 전용 Postgres·Mongo·Redis (database 네임스페이스)
 └── study/                            쿠버네티스 처음 배우는 실습 (Pod → … → Helm). study/README.md
@@ -97,19 +99,12 @@ curl -s http://api.127.0.0.1.sslip.io:8080/api/v1/legal/terms | head -c 300
 
 ## 운영 EKS (seoulection-prod, us-east-1)
 
-지금까지 된 것:
-- EBS CSI Driver 애드온 + IAM 역할 `seoulection-prod-ebs-csi-driver` (수동 생성, `ManagedBy=manual` → Terraform import 예정)
-- `platform/storageclass-gp3.yaml` 적용 (기본 StorageClass, `Retain`, 암호화)
-- 서브넷 태그(`kubernetes.io/role/elb`, `internal-elb`)는 Terraform 이 이미 붙여 둠
-- ECR 저장소 `seoulection/identity-app`, `seoulection/gateway` (수동 생성)
+배포 순서는 **[platform/README.md](platform/README.md)**.
 
-남은 것 (순서대로):
-1. AWS Load Balancer Controller — IAM 역할·Pod Identity(Terraform/수동) + Helm 설치
-2. 나머지 ECR 저장소 5개, amd64 이미지 `sha-<커밋>` 태그로 푸시
-3. DB: database 네임스페이스에 오퍼레이터 (Postgres = CloudNativePG, Mongo = Percona, Redis)
-4. `values/prod/*.yaml` — ECR 이미지, 운영 DB 주소, `nodeSelector: role=app`, replicas ≥ 2, ALB Ingress
-5. 데이터 노드 그룹 (`role=data` 레이블 + taint) — Terraform
-6. ArgoCD 로 이 저장소를 바라보게
+- DB 는 클러스터 안에 띄우지 않는다 — **RDS Postgres 5대 · Valkey 3개 · DocumentDB 2개**(infra 레포 Terraform)
+- 앱 설정은 `values/prod/<앱>.yaml`, 비밀값은 `scripts/create-prod-secrets.sh`(Secrets Manager 에서 읽는다)
+- 이미지는 CD 가 GHCR 에 올린 것(`sha-<커밋>`), 받기용 Secret `ghcr` 는 사람이 만든다
+- 외부 접속은 ALB(AWS Load Balancer Controller — 권한은 Terraform, 설치는 이 저장소)
 
 ## 막힐 때
 

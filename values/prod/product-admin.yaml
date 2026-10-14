@@ -1,0 +1,13 @@
+image:
+  repository: ghcr.io/infinite-track/seoulection-product-admin
+  tag: sha-93e187d
+imagePullSecrets:
+  - name: ghcr
+replicas: 1                   # 백오피스 한 명이 쓴다
+secretEnv:
+  SERVICE_API_KEY: SERVICE_API_KEY
+  SPRING_DATASOURCE_PASSWORD: PRODUCT_DB_PASSWORD
+  MONGODB_URI: ADMIN_MONGODB_URI      # DocumentDB product (seoulection DB) — 파이프라인·어드민과 같이 쓴다
+env:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
+  SPRING_DATASOURCE_USERNAME: seoulection_admin

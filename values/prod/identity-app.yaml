@@ -1,0 +1,16 @@
+image:
+  repository: ghcr.io/infinite-track/seoulection-identity
+  tag: sha-93e187d
+imagePullSecrets:
+  - name: ghcr
+replicas: 2
+secretEnv:
+  JWT_SECRET: JWT_SECRET
+  SERVICE_API_KEY: SERVICE_API_KEY
+  SPRING_DATASOURCE_PASSWORD: IDENTITY_DB_PASSWORD
+env:
+  # RDS identity — 🔴 DB 이름이 identity_db 다(identity 는 Postgres 예약어라 RDS 가 거부했다). 로컬의 identity-db 와 다르다
+  SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-identity.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/identity_db
+  SPRING_DATASOURCE_USERNAME: seoulection_admin   # ⚠️ 지금은 RDS 관리자 계정. 앱 전용 계정은 infra 의 다음 일(C)
+  REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com
+  REDIS_PORT: "6379"

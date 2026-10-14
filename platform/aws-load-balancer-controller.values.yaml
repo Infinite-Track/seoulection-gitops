@@ -1,0 +1,19 @@
+# AWS Load Balancer Controller — Ingress(className: alb)를 보고 ALB 를, LoadBalancer Service 를 보고 NLB 를 만든다.
+#   helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller --version 3.6.0 \
+#     -n kube-system -f platform/aws-load-balancer-controller.values.yaml
+# AWS 권한(IAM 역할 seoulection-alb-controller + Pod Identity)은 infra 레포 Terraform 이 이미 만들었다
+#   (seoulection-infra envs/prod/platform/alb_controller.tf). 그래서 ServiceAccount 에 IRSA 주석을 달지 않는다.
+clusterName: seoulection-prod
+region: us-east-1
+vpcId: vpc-0121de5cf2b7256b6          # infra task.md 의 VPC
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller   # 🔴 Terraform 의 Pod Identity 연결(kube-system/aws-load-balancer-controller)과 같아야 한다
+                                       #    다르면 에러 없이 설치되지만 권한이 없어 ALB 가 안 생긴다
+replicaCount: 2
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
