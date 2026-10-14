@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/infinite-track/seoulection-product-admin
-  tag: sha-93e187d
+  tag: sha-df99bcb
 imagePullSecrets:
   - name: ghcr
 replicas: 1                   # 백오피스 한 명이 쓴다
