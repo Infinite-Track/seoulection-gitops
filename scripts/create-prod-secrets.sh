@@ -4,10 +4,15 @@
 # 값을 어디서 가져오나
 #   RDS 비밀번호        Secrets Manager — RDS 가 만든 관리자 비밀번호(infra Terraform, manage_master_user_password)
 #   DocumentDB 비밀번호 Secrets Manager — DocumentDB 가 만든 관리자 비밀번호(위와 같은 방식)
-#   JWT_SECRET · SERVICE_API_KEY  이미 있으면 그대로, 없으면 새로 만든다(로컬 .env 값을 운영에 쓰지 않는다)
+#   그 밖의 앱 비밀값    Secrets Manager seoulection/prod/<이름> — 자리는 infra Terraform, 값은 사람이 넣는다
+#     shared          JWT_SECRET · SERVICE_API_KEY
+#     identity        APPLE_PRIVATE_KEY
+#     skin            AILABTOOLS_API_KEY
+#     recommendation  POSTHOG_PROJECT_TOKEN
+#   🔴 이 값들이 금고에 없으면 멈춘다 — values 가 이 키를 가리키는데 Secret 에 없으면 포드가 뜨지 않는다
 #
-# 만드는 키
-#   JWT_SECRET · SERVICE_API_KEY
+# 만드는 키 (12개)
+#   JWT_SECRET · SERVICE_API_KEY · APPLE_PRIVATE_KEY · AILABTOOLS_API_KEY · POSTHOG_PROJECT_TOKEN
 #   IDENTITY_DB_PASSWORD · SKIN_DB_PASSWORD · PRODUCT_DB_PASSWORD · NOTIFICATION_DB_PASSWORD
 #   RECOMMENDATION_DATABASE_URL     비밀번호가 든 접속 URL(파이썬 앱)
 #   SKIN_MONGODB_URI · ADMIN_MONGODB_URI   비밀번호가 든 DocumentDB URI
@@ -42,7 +47,13 @@ docdb_password() {
   secret_password "$arn"
 }
 urlencode() { python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""), end="")' "$1"; }
-existing() { k -n seoulection get secret app-secrets -o "jsonpath={.data.$1}" 2>/dev/null | base64 -d 2>/dev/null || true; }
+# 금고의 앱 비밀값 JSON 에서 키 하나를 꺼낸다. 없거나 비어 있으면 멈춘다.
+app_secret() {  # $1=금고 이름(seoulection/prod/<이름>) $2=키
+  v=$(aws secretsmanager get-secret-value --secret-id "seoulection/prod/$1" --query SecretString --output text 2>/dev/null \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1],""), end="")' "$2" 2>/dev/null || true)
+  [ -n "$v" ] || { echo "🔴 금고 seoulection/prod/$1 에 $2 가 없다. 값을 먼저 넣을 것(platform/README.md)." >&2; exit 1; }
+  printf '%s' "$v"
+}
 
 k create namespace seoulection --dry-run=client -o yaml | k apply -f - >/dev/null
 
@@ -57,8 +68,12 @@ echo "DocumentDB 비밀번호 읽는 중"
 DOC_SKIN=$(docdb_password skin)
 DOC_PRODUCT=$(docdb_password product)
 
-JWT=$(existing JWT_SECRET);      [ -n "$JWT" ] || JWT=$(openssl rand -base64 48 | tr -d '\n')
-SAK=$(existing SERVICE_API_KEY); [ -n "$SAK" ] || SAK=$(openssl rand -hex 24)
+echo "앱 비밀값 읽는 중 (seoulection/prod/*)"
+JWT=$(app_secret shared JWT_SECRET)
+SAK=$(app_secret shared SERVICE_API_KEY)
+APPLE_KEY=$(app_secret identity APPLE_PRIVATE_KEY)
+AILAB=$(app_secret skin AILABTOOLS_API_KEY)
+POSTHOG=$(app_secret recommendation POSTHOG_PROJECT_TOKEN)
 
 PG_HOST=cuxsegmkeyfv.us-east-1.rds.amazonaws.com
 DOC_HOST=cluster-cuxsegmkeyfv.us-east-1.docdb.amazonaws.com
@@ -71,6 +86,9 @@ mongo_uri() {  # $1=클러스터(skin|product) $2=비밀번호 $3=DB 이름
 k -n seoulection create secret generic app-secrets \
   --from-literal=JWT_SECRET="$JWT" \
   --from-literal=SERVICE_API_KEY="$SAK" \
+  --from-literal=APPLE_PRIVATE_KEY="$APPLE_KEY" \
+  --from-literal=AILABTOOLS_API_KEY="$AILAB" \
+  --from-literal=POSTHOG_PROJECT_TOKEN="$POSTHOG" \
   --from-literal=IDENTITY_DB_PASSWORD="$PG_IDENTITY" \
   --from-literal=SKIN_DB_PASSWORD="$PG_SKIN" \
   --from-literal=PRODUCT_DB_PASSWORD="$PG_PRODUCT" \
@@ -82,4 +100,4 @@ k -n seoulection create secret generic app-secrets \
 
 # 키 이름만 센다(값은 읽지 않는다)
 count=$(k -n seoulection get secret app-secrets -o json | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]))')
-echo "적용  seoulection/app-secrets (키 ${count}개 — 9개여야 한다)"
+echo "적용  seoulection/app-secrets (키 ${count}개 — 12개여야 한다)"

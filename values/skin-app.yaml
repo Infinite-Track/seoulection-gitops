@@ -17,4 +17,3 @@ env:
   APP_AUTH_MODE: header
   IDENTITY_BASE_URL: http://identity-app:8080   # 동의 확인. 실패하면 분석을 거부한다(fail-closed)
   SKIN_ANALYZER: mock
-  AILABTOOLS_API_KEY: ""
