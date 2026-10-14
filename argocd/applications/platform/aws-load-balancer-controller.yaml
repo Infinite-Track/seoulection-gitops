@@ -24,4 +24,24 @@ spec:
   syncPolicy:
     syncOptions:
       - ServerSideApply=true        # CRD 처럼 큰 리소스의 annotation 한도(256KB) 문제를 피한다
+      - RespectIgnoreDifferences=true   # 아래 ignoreDifferences 를 Sync 때도 지킨다 (비교에서만 빼는 게 아니라 적용도 안 한다)
+  # 🔴 차트가 webhook TLS 인증서를 렌더링할 때마다 새로 만든다(genCA). 기존 것을 재사용하는 분기는 lookup 으로 클러스터를
+  #    읽어야 하는데 ArgoCD 의 helm template 은 클러스터를 못 읽는다 → 그대로 두면 영원히 OutOfSync 이고 Sync 마다 인증서가 바뀐다.
+  #    그래서 인증서가 든 필드만 비교·적용에서 뺀다. 처음 설치(리소스 없음)에는 전체가 그대로 만들어진다.
+  ignoreDifferences:
+    - kind: Secret
+      name: aws-load-balancer-tls
+      namespace: kube-system
+      jsonPointers:
+        - /data
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
 
