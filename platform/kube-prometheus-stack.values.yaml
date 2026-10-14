@@ -66,8 +66,8 @@ grafana:
   persistence:
     enabled: false               # 대시보드는 차트 기본 + 나중에 Git(ConfigMap) 으로. 🔴 화면에서 직접 만든 대시보드는 재시작 때 사라진다
   resources:
-    requests: { cpu: 50m, memory: 128Mi }
-    limits: { memory: 256Mi }
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }    # 🔴 256Mi 로 두었더니 OOMKilled 반복 — Grafana 13 은 가만히 있어도 230Mi 쯤 쓴다
 
 # ── Alertmanager — 지금은 받는 곳(Slack 등) 없이 UI 에서만 본다. 수신처는 다음 단계
 alertmanager:
