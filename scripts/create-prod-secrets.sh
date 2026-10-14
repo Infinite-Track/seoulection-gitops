@@ -9,6 +9,8 @@
 #     identity        APPLE_PRIVATE_KEY
 #     skin            AILABTOOLS_API_KEY
 #     recommendation  POSTHOG_PROJECT_TOKEN
+#     argocd-github-app  appId · installationId · privateKey (ArgoCD 가 이 저장소를 읽는 GitHub App)
+#                     🔴 이 자리는 infra Terraform 이 아니라 사람이 CLI 로 만들었다(ManagedBy=manual) — platform/README.md 3단계
 #   🔴 이 값들이 금고에 없으면 멈춘다 — values 가 이 키를 가리키는데 Secret 에 없으면 포드가 뜨지 않는다
 #
 # 만드는 키 (12개)
@@ -20,6 +22,7 @@
 # 🔴 RDS 관리자 비밀번호는 기본으로 7일마다 자동으로 바뀐다. 바뀌면 이 스크립트를 다시 돌리고 앱을 재시작해야 한다
 #    (kubectl -n seoulection rollout restart deploy). 근본 해결은 External Secrets(infra 의 다음 일 B).
 # 🔴 GHCR 이미지 받기용 Secret(ghcr)은 만들지 않는다 — GitHub 토큰은 사람이 직접 넣는다(platform/README.md).
+# ArgoCD 의 저장소 인증 Secret(argocd/repo-seoulection-gitops)도 여기서 만든다 — Git 에 둘 수 없는 bootstrap 비밀이라 금고가 출처다.
 #
 # 실행: AWS_PROFILE=seoulection scripts/create-prod-secrets.sh
 set -euo pipefail
@@ -101,3 +104,21 @@ k -n seoulection create secret generic app-secrets \
 # 키 이름만 센다(값은 읽지 않는다)
 count=$(k -n seoulection get secret app-secrets -o json | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]))')
 echo "적용  seoulection/app-secrets (키 ${count}개 — 12개여야 한다)"
+
+# ── ArgoCD 저장소 인증 (argocd/repo-seoulection-gitops) — ArgoCD 가 Git 을 읽기 전에 있어야 하는 bootstrap 비밀
+echo "ArgoCD GitHub App 읽는 중 (seoulection/prod/argocd-github-app)"
+GH_APP_ID=$(app_secret argocd-github-app appId)
+GH_APP_INST=$(app_secret argocd-github-app installationId)
+GH_APP_KEY=$(app_secret argocd-github-app privateKey)
+
+k create namespace argocd --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n argocd create secret generic repo-seoulection-gitops \
+  --from-literal=type=git \
+  --from-literal=url=https://github.com/Infinite-Track/seoulection-gitops.git \
+  --from-literal=githubAppID="$GH_APP_ID" \
+  --from-literal=githubAppInstallationID="$GH_APP_INST" \
+  --from-literal=githubAppPrivateKey="$GH_APP_KEY" \
+  --dry-run=client -o yaml | k apply -f - >/dev/null
+# 이 라벨이 있어야 ArgoCD 가 "저장소 인증 정보" 로 알아본다
+k -n argocd label secret repo-seoulection-gitops argocd.argoproj.io/secret-type=repository --overwrite >/dev/null
+echo "적용  argocd/repo-seoulection-gitops"

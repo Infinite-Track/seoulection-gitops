@@ -1,0 +1,23 @@
+# app-of-apps — 이 하나를 kubectl apply 하면 argocd/applications/ 아래의 Application 전부를 ArgoCD 가 읽는다.
+# 🔴 수동 Sync (automated 없음). 처음엔 Diff 를 눈으로 보고 누른다. 익숙해지면 apps/ 쪽만 automated 로.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io   # root 를 지우면 자식 Application 도 같이 지운다 (리소스는 자식 정책을 따름)
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Infinite-Track/seoulection-gitops.git
+    targetRevision: main
+    path: argocd/applications
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
