@@ -123,6 +123,18 @@ k -n argocd create secret generic repo-seoulection-gitops \
 k -n argocd label secret repo-seoulection-gitops argocd.argoproj.io/secret-type=repository --overwrite >/dev/null
 echo "적용  argocd/repo-seoulection-gitops"
 
+# 조직 공통 인증(repo-creds): URL 이 https://github.com/Infinite-Track 로 시작하는 레포는 전부 같은 App 으로 읽는다.
+#   🔴 단, App 설치(argocd-seoulection → Repository access)에 그 레포가 추가돼 있어야 한다. 지금: seoulection-gitops, seoulection-event-contracts
+k -n argocd create secret generic repo-creds-infinite-track \
+  --from-literal=type=git \
+  --from-literal=url=https://github.com/Infinite-Track \
+  --from-literal=githubAppID="$GH_APP_ID" \
+  --from-literal=githubAppInstallationID="$GH_APP_INST" \
+  --from-literal=githubAppPrivateKey="$GH_APP_KEY" \
+  --dry-run=client -o yaml | k apply -f - >/dev/null
+k -n argocd label secret repo-creds-infinite-track argocd.argoproj.io/secret-type=repo-creds --overwrite >/dev/null
+echo "적용  argocd/repo-creds-infinite-track (조직 공통)"
+
 # ── Grafana admin (monitoring/grafana-admin) — 금고에 둘 만큼 중요하지 않아 없을 때만 난수로 만들고, 있으면 그대로 둔다
 k create namespace monitoring --dry-run=client -o yaml | k apply -f - >/dev/null
 if k -n monitoring get secret grafana-admin >/dev/null 2>&1; then
