@@ -28,3 +28,4 @@ env:
   POSTHOG_HOST: https://us.i.posthog.com
   GUEST_RECOMMEND_EXPERIMENT_FLAG_KEY: guest-recommendation-access
   RECOMMENDATION_EXCLUSION_TTL_DAYS: "30"
+  KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
