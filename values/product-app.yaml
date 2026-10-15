@@ -17,6 +17,7 @@ env:
   MANAGEMENT_PORT: "9091"
   APP_AUTH_MODE: header
   RECOMMENDATION_BASE_URL: http://recommendation-app:8000   # 없어도 홈은 뜬다(fail-open)
+  KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
 
 resources:
   requests:

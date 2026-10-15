@@ -16,3 +16,4 @@ env:
   NOTIFICATION_SCAN_INTERVAL: PT10M
   # logging = 로그만 남기고 안 보낸다. fcm 으로 바꾸려면 Firebase 키 파일을 Secret 으로 마운트해야 한다(아직 없음)
   NOTIFICATION_PUSH_PROVIDER: logging
+  KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092

@@ -19,3 +19,4 @@ env:
   APP_AUTH_MODE: header
   IDENTITY_BASE_URL: http://identity-app:8080   # 동의 확인. 실패하면 분석을 거부한다(fail-closed)
   SKIN_ANALYZER: mock
+  KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
