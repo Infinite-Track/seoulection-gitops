@@ -117,6 +117,43 @@ kubectl -n seoulection get ingress gateway         # ADDRESS 에 ALB 주소 (몇
 curl -s http://<ALB 주소>/api/v1/legal/terms | head -c 300
 ```
 
+## 팀원 접속 (ArgoCD · Grafana · Prometheus · kafbat-ui)
+
+화면은 전부 port-forward 로만 본다(Ingress 없음). 그래서 "kubectl 로 클러스터에 붙을 수 있는 사람" 이어야 한다.
+EKS Access Entry 에 SSO 권한 세트 `myisb_IsbUsersPS` 가 등록돼 있어, **그 권한 세트를 받은 팀원은 추가 설정 없이** 된다.
+(보기 전용 권한이 필요하면 infra 레포에서 별도 권한 세트 + `AmazonEKSViewPolicy` Access Entry — 다음 일)
+
+처음 한 번:
+```bash
+brew install awscli kubectl
+cat >> ~/.aws/config <<'EOF'
+
+[profile seoulection]
+sso_session = seoulection
+sso_account_id = 091974775936
+sso_role_name = myisb_IsbUsersPS
+region = us-east-1
+
+[sso-session seoulection]
+sso_start_url = https://identitycenter.amazonaws.com/ssoins-7230d1e2614e2ceb
+sso_region = ap-northeast-2
+sso_registration_scopes = sso:account:access
+EOF
+aws sso login --profile seoulection
+aws eks update-kubeconfig --name seoulection-prod --region us-east-1 --alias seoulection-prod --profile seoulection
+kubectl get nodes                     # 3대 Ready 면 성공
+```
+매번 (SSO 만료 시 `aws sso login --profile seoulection` 다시). 각 줄을 **다른 터미널 탭**에서, 탭을 닫으면 끊긴다:
+
+| 화면 | 터널 | 주소 | 아이디 / 비밀번호 |
+|---|---|---|---|
+| ArgoCD | `kubectl -n argocd port-forward svc/argocd-server 8443:80` | http://localhost:8443 | admin / `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d; echo` |
+| Grafana | `kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80` | http://localhost:3000 | admin / `kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' \| base64 -d; echo` |
+| Prometheus | `kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090` | http://localhost:9090 | 없음 |
+| kafbat-ui | `kubectl -n kafka port-forward svc/kafbat-ui 8085:80` | http://localhost:8085 | admin / `kubectl -n kafka get secret kafbat-ui-auth -o jsonpath='{.data.SPRING_SECURITY_USER_PASSWORD}' \| base64 -d; echo` |
+
+제대로 된 방법(도메인 + ALB + GitHub 조직 로그인)은 도메인·ACM 이 생긴 뒤 — "아직 없는 것" 참고.
+
 ## 8. ArgoCD 도입 뒤 추가된 부품 (helm 명령 없이 Git → ArgoCD)
 
 새 부품은 `platform/<이름>.values.yaml` + `argocd/applications/platform/<이름>.yaml` 을 PR 로 올리고 머지한 뒤:
@@ -155,6 +192,15 @@ kubectl -n kafka get secret kafbat-ui-auth -o jsonpath='{.data.SPRING_SECURITY_U
 ```
 - 브로커 설정은 EC2 의 `/opt/kafka/config/server.properties`(compose 로 마운트). 보는 법: `aws ssm send-command --instance-ids <id> --document-name AWS-RunShellScript --parameters 'commands=["sudo grep -E \"^(listeners|advertised)\" /opt/kafka/config/server.properties"]'`
 - 브로커 지표(JMX exporter 9404)는 아직 없다 — SG 는 뚫려 있으니 EC2 에 exporter 를 붙이면 Prometheus `additionalScrapeConfigs` 로 긁을 수 있다
+
+### 카프카 토픽 — seoulection-event-contracts (`argocd/applications/platform/kafka-topics.yaml`)
+토픽 정의는 그 레포의 `catalog/topics.yaml`. 머지되면 ArgoCD(automated) 가 kafka 네임스페이스에 Job 을 띄워 `kafka-topics.sh` 로 반영한다(그 레포 deploy/README.md).
+ArgoCD 가 그 레포를 읽는 인증은 `scripts/create-prod-secrets.sh` 의 조직 공통 repo-creds. 🔴 GitHub App(argocd-seoulection) 설치에 레포가 추가돼 있어야 한다.
+```bash
+AWS_PROFILE=seoulection scripts/create-prod-secrets.sh    # repo-creds Secret (먼저)
+# → root Sync → kafka-topics 는 automated 라 바로 Job 이 돈다
+kubectl -n kafka logs job/ensure-topics -c ensure         # 생성 로그
+```
 
 ## 주의
 

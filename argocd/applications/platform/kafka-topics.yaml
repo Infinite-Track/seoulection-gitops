@@ -1,0 +1,25 @@
+# 카프카 토픽 — seoulection-event-contracts 레포의 catalog/topics.yaml 을 Job 으로 반영한다 (그 레포 deploy/README.md).
+# 카프카 자체는 EC2 3대. 이 Application 은 kafka 네임스페이스에 ConfigMap 2개 + Sync hook Job 을 둔다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kafka-topics
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Infinite-Track/seoulection-event-contracts.git   # 인증: scripts 의 repo-creds Secret (조직 공통)
+    targetRevision: main
+    path: .                                     # 루트의 kustomization.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka
+  syncPolicy:
+    # topics.yaml 머지 = 토픽 반영. 토픽 "삭제" 는 Job 이 절대 하지 않으니 automated 여도 안전하다
+    automated:
+      prune: true                 # 옛 ConfigMap(해시 이름) 정리
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
