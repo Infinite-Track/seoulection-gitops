@@ -203,6 +203,21 @@ kubectl -n kafka get pods -l app=prometheus-kafka-exporter
 # Prometheus /targets 에서 kafka-exporter UP, 쿼리 kafka_consumergroup_members 로 그룹 4개(product-catalog·skin·notification·recommendation)
 ```
 
+### 로그 — Loki + Alloy (2026-10-19)
+파드 로그를 한곳에 모아 14일 보관한다(배포로 파드가 바뀌어도 지난 로그가 남는다). Grafana Explore → 데이터 소스 **Loki** 에서 검색.
+- **Alloy**(`platform/alloy.values.yaml`, DaemonSet): 노드마다 `/var/log/pods` 를 읽어 라벨(namespace·pod·container·app)을 붙여 보낸다. kube-system 은 뺀다
+- **Loki**(`platform/loki.values.yaml`, SingleBinary 파드 1개): gp3 20Gi(`whenDeleted: Retain` — Loki 를 지워도 디스크는 남는다), 보관 14일
+```bash
+# → root Sync → loki Sync → alloy Sync → kube-prometheus-stack Sync (Grafana 에 Loki 데이터 소스가 생긴다)
+kubectl -n monitoring get pods -l app.kubernetes.io/name=loki      # loki-0 Running
+kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy     # 노드 수만큼 Running
+```
+검색 예(Grafana Explore, Loki):
+- `{namespace="seoulection", app="skin-app"}` — skin 로그 전부
+- `{namespace="seoulection"} |= "회원 탈퇴 처리 실패"` — 탈퇴 소비 실패
+- `{namespace="seoulection"} |= "<요청ID>"` — 게이트웨이가 붙인 요청 ID 로 여러 서비스 로그를 잇는다
+- 🔴 S3 가 아니라 디스크라 파드가 하나다 — loki-0 이 재시작되는 동안은 수집이 잠깐 멈춘다(디스크의 로그는 남는다). 많아지면 S3 + SimpleScalable 로
+
 ### 카프카 대시보드 — kafbat-ui (`platform/kafbat-ui.values.yaml`)
 카프카는 클러스터 밖 EC2 3대(`seoulection-prod-kafka-1/2/3`, Docker `apache/kafka:4.3.1`, KRaft, PLAINTEXT 9092). 클러스터엔 화면만.
 ```bash
