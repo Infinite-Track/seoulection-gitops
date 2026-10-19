@@ -4,6 +4,9 @@ image:
 imagePullSecrets:
   - name: ghcr
 replicas: 2
+observability:
+  enabled: true
+  runtime: python
 secretEnv:
   DATABASE_URL: RECOMMENDATION_DATABASE_URL   # RDS recommendation — 비밀번호가 URL 안에 있어 통째로 Secret
   POSTHOG_PROJECT_TOKEN: POSTHOG_PROJECT_TOKEN # Secrets Manager seoulection/prod/recommendation

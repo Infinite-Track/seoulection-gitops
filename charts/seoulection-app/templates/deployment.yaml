@@ -65,7 +65,31 @@ spec:
           env:
             {{- with .Values.javaOpts }}
             - name: JAVA_TOOL_OPTIONS
-              value: {{ . | quote }}
+              value: {{ printf "%s%s" . (ternary " -javaagent:/otel/opentelemetry-javaagent.jar" "" (and $.Values.observability.enabled (eq $.Values.observability.runtime "java"))) | quote }}
+            {{- end }}
+            - name: OTEL_SDK_DISABLED
+              value: {{ ternary "false" "true" .Values.observability.enabled | quote }}
+            {{- if .Values.observability.enabled }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ include "seoulection-app.name" . | quote }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.observability.endpoint | quote }}
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: {{ .Values.observability.protocol | quote }}
+            - name: OTEL_TRACES_EXPORTER
+              value: otlp
+            - name: OTEL_METRICS_EXPORTER
+              value: none
+            - name: OTEL_LOGS_EXPORTER
+              value: none
+            - name: OTEL_PROPAGATORS
+              value: tracecontext,baggage
+            - name: OTEL_TRACES_SAMPLER
+              value: parentbased_traceidratio
+            - name: OTEL_TRACES_SAMPLER_ARG
+              value: {{ .Values.observability.samplingRatio | quote }}
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: {{ printf "service.namespace=seoulection,deployment.environment=prod,service.version=%s" .Values.image.tag | quote }}
             {{- end }}
             {{- range $name, $key := .Values.secretEnv }}
             - name: {{ $name }}

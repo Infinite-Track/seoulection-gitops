@@ -7,7 +7,7 @@ probe:
   livenessPath: /health
   readinessPath: /health
 
-command: ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+command: ["sh", "-c", "python -m app.migrate && exec opentelemetry-instrument uvicorn app.main:app --host 0.0.0.0 --port 8000"]
 
 javaOpts: ""                # JVM 이 아니다
 resources:

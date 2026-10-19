@@ -23,6 +23,16 @@ ports:
 # Python 앱은 values 에서 "" 로 비운다.
 javaOpts: "-XX:MaxRAMPercentage=75"
 
+# 분산 추적. Java 이미지는 /otel/opentelemetry-javaagent.jar 를 포함하고 Python 이미지는
+# opentelemetry-instrument 로 시작한다. 로컬처럼 Collector가 없는 환경에서는 enabled=false로
+# SDK를 끄므로 애플리케이션 기동과 로그가 Collector 연결 실패에 영향받지 않는다.
+observability:
+  enabled: false
+  runtime: java                 # java | python
+  endpoint: http://otel-collector.monitoring.svc.cluster.local:4318
+  protocol: http/protobuf
+  samplingRatio: "0.1"          # 부모의 결정을 따르고, 새 root trace의 10%를 저장
+
 env: {}                     # 일반 환경변수. KEY: value
 
 secretName: app-secrets     # secretEnv 가 값을 꺼내 올 Secret

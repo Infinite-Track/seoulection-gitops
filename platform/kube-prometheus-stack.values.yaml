@@ -77,6 +77,21 @@ grafana:
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { memory: 512Mi }    # 🔴 256Mi 로 두었더니 OOMKilled 반복 — Grafana 13 은 가만히 있어도 230Mi 쯤 쓴다
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.monitoring.svc.cluster.local:3200
+      jsonData:
+        httpMethod: GET
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true
+        tracesToMetrics:
+          datasourceUid: prometheus
+
 
 # ── Alertmanager — warning·critical 을 Webex 스페이스 seoulection-production-alerts 로 보낸다(2026-10-19)
 #   봇: seoulection-alerts@webex.bot. 🔴 봇 토큰은 Git 에 없다 — Secret monitoring/alertmanager-webex(키 bot-token)를

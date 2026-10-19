@@ -182,6 +182,49 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:909
 - Operator admission webhook 끔 — 인증서를 렌더링마다 새로 만들어 ArgoCD 와 안 맞는다(ALB 와 같은 유형). PrometheusRule 문법 검증만 잃는다
 - 🔴 Grafana 에서 직접 만든 대시보드는 재시작 때 사라진다(persistence 끔). 남길 대시보드는 Git 의 ConfigMap 으로
 
+### 분산 추적 — OpenTelemetry Collector + Tempo
+
+애플리케이션은 OTLP/HTTP(4318)로 `otel-collector.monitoring`에 trace만 보낸다. Collector는
+배치·Kubernetes 메타데이터를 붙여 Tempo에 전달하고, Tempo는 S3 `seoulection-prod-tempo`에 15일 보관한다.
+메트릭과 로그는 중복 전송하지 않고 기존 Prometheus·Loki 경로를 유지한다.
+
+적용 순서:
+
+```bash
+# 1) S3와 Tempo Pod Identity부터 만든다
+terraform -chdir=../seoulection-infra/envs/prod/platform apply
+
+# 2) root Sync 후 Tempo와 Collector를 Sync한다
+kubectl -n argocd patch application root --type merge -p '{"operation":{"sync":{}}}'
+kubectl -n argocd patch application tempo --type merge -p '{"operation":{"sync":{}}}'
+kubectl -n argocd patch application opentelemetry-collector --type merge -p '{"operation":{"sync":{}}}'
+
+# 3) 플랫폼이 Ready인 뒤 새 Agent가 포함된 앱 이미지를 배포한다
+kubectl -n monitoring rollout status statefulset/tempo
+kubectl -n monitoring rollout status deployment/otel-collector
+kubectl -n monitoring get pods,svc | grep -E 'tempo|otel-collector'
+```
+
+확인:
+
+```bash
+# 앱에서 Agent 시작과 Collector 전송 오류가 없는지
+kubectl -n seoulection logs deploy/gateway | grep -i opentelemetry
+kubectl -n seoulection exec deploy/gateway -- sh -c 'test -f /otel/opentelemetry-javaagent.jar'
+
+# Collector가 span을 받고 Tempo로 내보내는지
+kubectl -n monitoring logs deploy/otel-collector --tail=200
+kubectl -n monitoring logs statefulset/tempo --tail=200
+
+# Grafana → Explore → Tempo → TraceQL `{}`. 운영 기본 sampling은 root trace 10%다.
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
+```
+
+Java는 이미지 안의 `opentelemetry-javaagent.jar`, Python recommendation은
+`opentelemetry-instrument`를 사용한다. 둘 다 W3C `traceparent`를 사용하므로 Java → Python → Java 호출이
+같은 trace로 이어진다. Kafka도 지원되는 producer/consumer에서는 trace header가 이어지며, Grafana trace의
+producer span과 consumer span 사이 간격으로 해당 메시지의 전달 대기 시간을 확인한다.
+
 ### 알림 — Alertmanager → Webex (2026-10-19)
 warning·critical 알림을 Webex 스페이스 `seoulection-production-alerts` 로 보낸다(봇 `seoulection-alerts@webex.bot`). info 와 Watchdog 은 보내지 않는다.
 ```bash

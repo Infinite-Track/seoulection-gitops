@@ -4,6 +4,8 @@ image:
 imagePullSecrets:
   - name: ghcr
 replicas: 2
+observability:
+  enabled: true
 secretEnv:
   JWT_SECRET: JWT_SECRET
   SERVICE_API_KEY: SERVICE_API_KEY

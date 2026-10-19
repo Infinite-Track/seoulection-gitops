@@ -4,6 +4,8 @@ image:
 imagePullSecrets:
   - name: ghcr
 replicas: 1                   # 백오피스 한 명이 쓴다
+observability:
+  enabled: true
 secretEnv:
   SERVICE_API_KEY: SERVICE_API_KEY
   SPRING_DATASOURCE_PASSWORD: PRODUCT_DB_PASSWORD
