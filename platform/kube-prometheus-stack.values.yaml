@@ -74,10 +74,6 @@ grafana:
       url: http://loki.monitoring.svc.cluster.local:3100
       jsonData:
         maxLines: 1000
-  resources:
-    requests: { cpu: 50m, memory: 256Mi }
-    limits: { memory: 512Mi }    # 🔴 256Mi 로 두었더니 OOMKilled 반복 — Grafana 13 은 가만히 있어도 230Mi 쯤 쓴다
-  additionalDataSources:
     - name: Tempo
       uid: tempo
       type: tempo
@@ -91,6 +87,9 @@ grafana:
           enabled: true
         tracesToMetrics:
           datasourceUid: prometheus
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }    # 🔴 256Mi 로 두었더니 OOMKilled 반복 — Grafana 13 은 가만히 있어도 230Mi 쯤 쓴다
 
 
 # ── Alertmanager — warning·critical 을 Webex 스페이스 seoulection-production-alerts 로 보낸다(2026-10-19)
