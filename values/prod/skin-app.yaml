@@ -4,6 +4,8 @@ image:
 imagePullSecrets:
   - name: ghcr
 replicas: 2
+observability:
+  enabled: true
 # 얼굴 사진 S3 접근용 Pod Identity. 역할·연결은 infra 레포 envs/prod/platform/skin_images.tf 가 만든다
 # (연결 대상 = seoulection 네임스페이스의 ServiceAccount skin-app). 🔴 이름을 바꾸면 그쪽도 같이 바꿀 것.
 serviceAccount:

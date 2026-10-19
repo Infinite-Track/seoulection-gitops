@@ -5,6 +5,8 @@ image:
 imagePullSecrets:
   - name: ghcr                # 사람이 직접 만든다 (platform/README.md 5단계)
 replicas: 2
+observability:
+  enabled: true
 env:
   # 🔴 identity 와 같은 Valkey(auth) — 갈리면 로그아웃·비밀번호 변경이 게이트웨이에 안 보인다
   REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com

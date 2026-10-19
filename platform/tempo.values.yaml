@@ -1,0 +1,43 @@
+# 작은 현재 트래픽에는 분산형 Tempo보다 single-binary가 운영 비용이 작다.
+# trace 본문은 S3에 15일 보관하고, WAL만 pod 로컬 디스크를 쓴다.
+replicas: 1
+
+tempo:
+  reportingEnabled: false
+  retention: 360h
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  storage:
+    trace:
+      backend: s3
+      s3:
+        bucket: seoulection-prod-tempo
+        endpoint: s3.us-east-1.amazonaws.com
+        region: us-east-1
+        insecure: false
+      wal:
+        path: /var/tempo/wal
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+serviceAccount:
+  create: true
+  name: tempo
+
+# WAL은 재시작 뒤 복구할 수 있게 gp3에 둔다. 장기 trace 원본은 위 S3가 보관한다.
+persistence:
+  enabled: true
+  storageClassName: gp3
+  accessModes: [ReadWriteOnce]
+  size: 10Gi
+
+serviceMonitor:
+  enabled: true
+  interval: 30s
+

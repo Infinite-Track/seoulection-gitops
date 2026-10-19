@@ -68,6 +68,21 @@ grafana:
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { memory: 512Mi }    # 🔴 256Mi 로 두었더니 OOMKilled 반복 — Grafana 13 은 가만히 있어도 230Mi 쯤 쓴다
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.monitoring.svc.cluster.local:3200
+      jsonData:
+        httpMethod: GET
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true
+        tracesToMetrics:
+          datasourceUid: prometheus
+
 
 # ── Alertmanager — 지금은 받는 곳(Slack 등) 없이 UI 에서만 본다. 수신처는 다음 단계
 alertmanager:
