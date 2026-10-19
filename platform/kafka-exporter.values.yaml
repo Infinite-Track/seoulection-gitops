@@ -1,0 +1,27 @@
+# kafka-exporter — 운영 Kafka(EC2 3대)의 소비자 그룹 lag·멤버 수를 Prometheus 지표로 내보낸다.
+#   차트 prometheus-community/prometheus-kafka-exporter (설치: argocd/applications/platform/kafka-exporter.yaml)
+#   알림 규칙은 kube-prometheus-stack.values.yaml 의 additionalPrometheusRulesMap(user-deleted-consumers) 에 있다.
+#
+# 쓰는 지표: kafka_consumergroup_lag{consumergroup,topic,partition} · kafka_consumergroup_members{consumergroup} · kafka_brokers
+# ✅ 기본 설정(--kafka.version 미지정)으로 Kafka 4.3.1 에 붙는 것을 로컬에서 확인했다(2026-10-19). 버전을 지정할 필요 없다.
+fullnameOverride: kafka-exporter      # Service·잡 이름 = kafka-exporter → 알림 규칙의 up{job="kafka-exporter"}
+
+kafkaServer:                          # 앱과 같은 주소(Route53 사설 영역). 9092 는 EKS 노드 보안그룹에서 열려 있다
+  - kafka-1.kafka.internal:9092
+  - kafka-2.kafka.internal:9092
+  - kafka-3.kafka.internal:9092
+
+prometheus:
+  serviceMonitor:
+    enabled: true
+    namespace: kafka                  # Service 와 같은 네임스페이스에 둔다(Prometheus 는 모든 네임스페이스의 ServiceMonitor 를 본다)
+    interval: 30s
+
+liveness:
+  enabled: true
+readiness:
+  enabled: true
+
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }

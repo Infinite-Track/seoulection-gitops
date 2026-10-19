@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/infinite-track/seoulection-recommendation
-  tag: sha-8ef0154
+  tag: sha-8464012
 imagePullSecrets:
   - name: ghcr
 replicas: 2

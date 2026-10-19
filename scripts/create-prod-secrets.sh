@@ -156,3 +156,22 @@ else
     --from-literal=SPRING_SECURITY_USER_PASSWORD="$(openssl rand -base64 24)" >/dev/null
   echo "생성  kafka/kafbat-ui-auth — 비밀번호: kubectl -n kafka get secret kafbat-ui-auth -o jsonpath='{.data.SPRING_SECURITY_USER_PASSWORD}' | base64 -d"
 fi
+
+# ── Alertmanager → Webex 봇 토큰 (monitoring/alertmanager-webex, 키 bot-token) — 2026-10-19
+#   봇 seoulection-alerts@webex.bot 의 토큰은 developer.webex.com(My Webex Apps → 봇 → Regenerate Access Token)에서만 나온다.
+#   금고에 없어 자동으로 못 만든다 → 없으면 화면에 안 보이게 입력받는다(터미널에서 돌릴 때만).
+#   🔴 이 Secret 이 없으면 Alertmanager 가 설정의 credentials_file 을 못 읽어 알림이 전부 멈춘다.
+if k -n monitoring get secret alertmanager-webex >/dev/null 2>&1; then
+  echo "유지  monitoring/alertmanager-webex (이미 있음)"
+elif [ -t 0 ]; then
+  read -rs -p "Webex 봇 토큰 붙여넣기(화면에 안 보임, 건너뛰려면 Enter): " WEBEX_BOT_TOKEN; echo
+  if [ -n "$WEBEX_BOT_TOKEN" ]; then
+    k -n monitoring create secret generic alertmanager-webex --from-literal=bot-token="$WEBEX_BOT_TOKEN" >/dev/null
+    unset WEBEX_BOT_TOKEN
+    echo "생성  monitoring/alertmanager-webex"
+  else
+    echo "건너뜀 monitoring/alertmanager-webex — 🔴 없으면 알림이 안 간다"
+  fi
+else
+  echo "없음  monitoring/alertmanager-webex — 🔴 터미널에서 다시 돌려 입력할 것(없으면 알림이 안 간다)"
+fi

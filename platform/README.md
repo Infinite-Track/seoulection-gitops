@@ -225,6 +225,42 @@ Java는 이미지 안의 `opentelemetry-javaagent.jar`, Python recommendation은
 같은 trace로 이어진다. Kafka도 지원되는 producer/consumer에서는 trace header가 이어지며, Grafana trace의
 producer span과 consumer span 사이 간격으로 해당 메시지의 전달 대기 시간을 확인한다.
 
+### 알림 — Alertmanager → Webex (2026-10-19)
+warning·critical 알림을 Webex 스페이스 `seoulection-production-alerts` 로 보낸다(봇 `seoulection-alerts@webex.bot`). info 와 Watchdog 은 보내지 않는다.
+```bash
+AWS_PROFILE=seoulection scripts/create-prod-secrets.sh    # monitoring/alertmanager-webex(봇 토큰)가 없으면 입력받는다 (먼저)
+# → kube-prometheus-stack Sync (Alertmanager 설정·우리 규칙 user-deleted-consumers 가 바뀐다)
+```
+- 받는 곳·규칙: `platform/kube-prometheus-stack.values.yaml` 의 `alertmanager.config` · `additionalPrometheusRulesMap`
+- 🔴 Helm 은 리스트를 통째로 바꾼다 — `route.routes`·`receivers` 는 values 에 적은 것이 전부다(차트 기본 억제 규칙은 맵 키라 남는다)
+- 토큰을 바꾸려면: Webex 개발자 사이트에서 Regenerate → `kubectl -n monitoring delete secret alertmanager-webex` → 스크립트 다시
+- 테스트: `kubectl -n monitoring port-forward svc/kube-prometheus-stack-alertmanager 9093:9093` 뒤
+  `curl -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d '[{"labels":{"alertname":"WebexTest","severity":"warning"}}]'`
+
+### 카프카 소비자 지표 — kafka-exporter (`platform/kafka-exporter.values.yaml`)
+운영 Kafka(EC2 3대)에 붙어 소비자 그룹 lag·멤버 수를 Prometheus 로 낸다(job `kafka-exporter`, kafka 네임스페이스).
+회원 탈퇴 소비자 알림 3개(`UserDeletedConsumerStuck`·`UserDeletedConsumerMissing`·`KafkaExporterDown`)의 근거.
+```bash
+# → root Sync → kafka-exporter Sync
+kubectl -n kafka get pods -l app=prometheus-kafka-exporter
+# Prometheus /targets 에서 kafka-exporter UP, 쿼리 kafka_consumergroup_members 로 그룹 4개(product-catalog·skin·notification·recommendation)
+```
+
+### 로그 — Loki + Alloy (2026-10-19)
+파드 로그를 한곳에 모아 14일 보관한다(배포로 파드가 바뀌어도 지난 로그가 남는다). Grafana Explore → 데이터 소스 **Loki** 에서 검색.
+- **Alloy**(`platform/alloy.values.yaml`, DaemonSet): 노드마다 `/var/log/pods` 를 읽어 라벨(namespace·pod·container·app)을 붙여 보낸다. kube-system 은 뺀다
+- **Loki**(`platform/loki.values.yaml`, SingleBinary 파드 1개): gp3 20Gi(`whenDeleted: Retain` — Loki 를 지워도 디스크는 남는다), 보관 14일
+```bash
+# → root Sync → loki Sync → alloy Sync → kube-prometheus-stack Sync (Grafana 에 Loki 데이터 소스가 생긴다)
+kubectl -n monitoring get pods -l app.kubernetes.io/name=loki      # loki-0 Running
+kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy     # 노드 수만큼 Running
+```
+검색 예(Grafana Explore, Loki):
+- `{namespace="seoulection", app="skin-app"}` — skin 로그 전부
+- `{namespace="seoulection"} |= "회원 탈퇴 처리 실패"` — 탈퇴 소비 실패
+- `{namespace="seoulection"} |= "<요청ID>"` — 게이트웨이가 붙인 요청 ID 로 여러 서비스 로그를 잇는다
+- 🔴 S3 가 아니라 디스크라 파드가 하나다 — loki-0 이 재시작되는 동안은 수집이 잠깐 멈춘다(디스크의 로그는 남는다). 많아지면 S3 + SimpleScalable 로
+
 ### 카프카 대시보드 — kafbat-ui (`platform/kafbat-ui.values.yaml`)
 카프카는 클러스터 밖 EC2 3대(`seoulection-prod-kafka-1/2/3`, Docker `apache/kafka:4.3.1`, KRaft, PLAINTEXT 9092). 클러스터엔 화면만.
 ```bash
