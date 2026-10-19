@@ -1,0 +1,61 @@
+# Loki — 로그 저장소. 파드 하나(SingleBinary)에 로그를 받아 gp3 디스크에 14일 보관한다(2026-10-19).
+#   차트 grafana/loki (설치: argocd/applications/platform/loki.yaml). 로그를 보내는 쪽은 Alloy(platform/alloy.values.yaml),
+#   보는 쪽은 Grafana(kube-prometheus-stack.values.yaml 의 grafana.additionalDataSources).
+#
+# 🔴 차트 기본값은 대규모용(SimpleScalable — 읽기·쓰기·백엔드 분리 + 캐시 서버, S3 필수)이다. 로그가 적어 파드 하나로 줄였다.
+#    로그가 많아지거나 오래 보관해야 하면 S3 + SimpleScalable 로 옮긴다(infra 에서 버킷·Pod Identity 먼저).
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false                 # 테넌트 하나(우리 클러스터)만 쓴다 — 켜 두면 보낼 때·읽을 때 X-Scope-OrgID 헤더가 필요하다
+  commonConfig:
+    replication_factor: 1             # 파드가 하나라 복제할 곳이 없다
+  storage:
+    type: filesystem                  # gp3 디스크(/var/loki) 에 저장. S3 아님
+  schemaConfig:                       # 로그 색인 방식. 🔴 한 번 정한 뒤에는 바꾸지 말고 새 날짜로 항목을 "추가"한다
+    configs:
+      - from: "2026-10-19"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  limits_config:
+    retention_period: 336h            # 14일. 이보다 오래된 로그는 compactor 가 지운다
+  compactor:
+    retention_enabled: true           # 🔴 이게 없으면 retention_period 가 무시되어 디스크가 계속 찬다
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: gp3
+    # 🔴 차트 기본값은 Delete — Loki 를 지우거나 다시 만들면 로그 디스크까지 지워진다. 남긴다
+    whenDeleted: Retain
+    whenScaled: Retain
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+# SingleBinary 에서 쓰지 않는 대규모용 부품은 0개로
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# 기본으로 켜져 있는 부가 파드들 — 우리 규모엔 필요 없고 메모리만 먹는다
+chunksCache:
+  enabled: false                      # memcached(기본 요청 메모리가 크다)
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false                      # 로그를 일부러 써 넣어 Loki 를 시험하는 파드(노드마다 하나)
+gateway:
+  enabled: false                      # nginx 앞단. 테넌트·인증이 없으니 Service(loki:3100)로 바로 붙는다
+test:
+  enabled: false

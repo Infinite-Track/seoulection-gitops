@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # kube-prometheus-stack(0) 다음
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git            # values 는 이 저장소에서
+      targetRevision: main
+      ref: values
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki
+      targetRevision: 7.3.0             # = helm --version (Loki 3.6.12). 올릴 때 여기만 바꾼다
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $values/platform/loki.values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
