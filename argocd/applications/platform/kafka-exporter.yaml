@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kafka-exporter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # kube-prometheus-stack(0, ServiceMonitor CRD) 다음
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git            # values 는 이 저장소에서
+      targetRevision: main
+      ref: values
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: prometheus-kafka-exporter
+      targetRevision: 4.0.0             # = helm --version (exporter v1.9.0). 올릴 때 여기만 바꾼다
+      helm:
+        releaseName: kafka-exporter
+        valueFiles:
+          - $values/platform/kafka-exporter.values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

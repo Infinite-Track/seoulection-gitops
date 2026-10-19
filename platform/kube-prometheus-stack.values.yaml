@@ -69,12 +69,83 @@ grafana:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { memory: 512Mi }    # 🔴 256Mi 로 두었더니 OOMKilled 반복 — Grafana 13 은 가만히 있어도 230Mi 쯤 쓴다
 
-# ── Alertmanager — 지금은 받는 곳(Slack 등) 없이 UI 에서만 본다. 수신처는 다음 단계
+# ── Alertmanager — warning·critical 을 Webex 스페이스 seoulection-production-alerts 로 보낸다(2026-10-19)
+#   봇: seoulection-alerts@webex.bot. 🔴 봇 토큰은 Git 에 없다 — Secret monitoring/alertmanager-webex(키 bot-token)를
+#   사람이 만든다(scripts/create-prod-secrets.sh). 없으면 Alertmanager 가 설정을 못 읽어 알림이 전부 멈춘다.
+#   ⚠️ Helm 은 리스트를 통째로 바꾼다 — route.routes·receivers 는 여기 적은 것이 전부다. inhibit_rules 는 맵 키라 차트 기본값이 남는다.
 alertmanager:
   alertmanagerSpec:
+    secrets:
+      - alertmanager-webex               # → /etc/alertmanager/secrets/alertmanager-webex/bot-token
     resources:
       requests: { cpu: 20m, memory: 64Mi }
       limits: { memory: 128Mi }
+  config:
+    route:
+      receiver: "null"                   # 기본은 버린다 — 아래 routes 에 걸린 것만 보낸다
+      routes:
+        - receiver: "null"
+          matchers:
+            - alertname = "Watchdog"     # "알림 경로가 살아 있다" 신호. 늘 울리므로 보내지 않는다
+        - receiver: webex
+          matchers:
+            - severity =~ "warning|critical"   # info 는 보내지 않는다(차트 기본 규칙 ~30묶음 중 잡음이 많은 등급)
+    receivers:
+      - name: "null"
+      - name: webex
+        webex_configs:
+          - room_id: Y2lzY29zcGFyazovL3VybjpURUFNOnVzLXdlc3QtMl9yL1JPT00vNGFiNTQzMjAtY2I4OC0xMWYxLWFkYTEtNzNiY2U1ZWE0NjQx  # 공개 값
+            send_resolved: true          # 해결되면 "RESOLVED" 도 보낸다
+            http_config:
+              authorization:
+                credentials_file: /etc/alertmanager/secrets/alertmanager-webex/bot-token
+
+# ── 우리 알림 규칙 — 회원 탈퇴 이벤트(identity.user.deleted.v1) 소비. 지표는 kafka-exporter(platform/kafka-exporter.values.yaml)
+#   소비자 4개(product-catalog·skin·notification·recommendation)는 실패하면 건너뛰지 않고 무제한 재시도한다 →
+#   멈춰도 에러로 끝나지 않으므로 lag·멤버 수가 유일한 신호다.
+additionalPrometheusRulesMap:
+  user-deleted-consumers:
+    groups:
+      - name: user-deleted-consumers
+        rules:
+          - alert: UserDeletedConsumerStuck
+            # 밀린 게 있는데 15분 동안 한 건도 처리하지 못했다(정상이면 몇 초 안에 0, 재시도 간격은 최대 60초)
+            expr: |
+              sum by (consumergroup) (kafka_consumergroup_lag{topic="identity.user.deleted.v1"}) > 0
+              and
+              sum by (consumergroup) (increase(kafka_consumergroup_current_offset{topic="identity.user.deleted.v1"}[15m])) == 0
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "회원 탈퇴 정리가 멈췄다 — {{ $labels.consumergroup }}"
+              description: "밀린 탈퇴 이벤트 {{ $value }}건이 15분째 처리되지 않는다. 그 서비스 로그에서 '회원 탈퇴 처리 실패'를 찾을 것. 깨진 메시지면 내용을 확인한 뒤 그 그룹의 오프셋을 1칸 넘긴다."
+          - alert: UserDeletedConsumerMissing
+            # 소비자가 아예 없다(서비스 다운·group-id 오타). 이때는 lag 지표가 안 생겨 위 규칙이 울리지 않는다
+            expr: |
+              (
+                sum by (consumergroup) (kafka_consumergroup_members{consumergroup=~"product-catalog|skin|notification|recommendation"}) == 0
+                or absent(kafka_consumergroup_members{consumergroup="product-catalog"})
+                or absent(kafka_consumergroup_members{consumergroup="skin"})
+                or absent(kafka_consumergroup_members{consumergroup="notification"})
+                or absent(kafka_consumergroup_members{consumergroup="recommendation"})
+              )
+              and on() (up{job="kafka-exporter"} == 1)   # exporter 가 죽은 것은 KafkaExporterDown 이 알린다(중복 방지)
+            for: 10m
+            labels:
+              severity: critical
+            annotations:
+              summary: "회원 탈퇴 소비자가 없다 — {{ $labels.consumergroup }}"
+              description: "10분째 소비자 그룹 멤버가 0이다. 그 서비스 파드가 떠 있는지, KAFKA_BOOTSTRAP_SERVERS·group-id 설정을 확인할 것."
+          - alert: KafkaExporterDown
+            # 이게 없으면 위 두 규칙이 조용히 사라진다(지표가 없으면 아무것도 울리지 않는다)
+            expr: absent(up{job="kafka-exporter"} == 1)
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "kafka-exporter 수집 실패 — 탈퇴 소비 알림이 꺼진 상태"
+              description: "kafka 네임스페이스의 kafka-exporter 파드·로그와 Kafka(kafka-N.kafka.internal:9092) 연결을 확인할 것."
 
 # ── 호스트·k8s 객체 지표 (작다)
 nodeExporter:

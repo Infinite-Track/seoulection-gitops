@@ -182,6 +182,27 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:909
 - Operator admission webhook 끔 — 인증서를 렌더링마다 새로 만들어 ArgoCD 와 안 맞는다(ALB 와 같은 유형). PrometheusRule 문법 검증만 잃는다
 - 🔴 Grafana 에서 직접 만든 대시보드는 재시작 때 사라진다(persistence 끔). 남길 대시보드는 Git 의 ConfigMap 으로
 
+### 알림 — Alertmanager → Webex (2026-10-19)
+warning·critical 알림을 Webex 스페이스 `seoulection-production-alerts` 로 보낸다(봇 `seoulection-alerts@webex.bot`). info 와 Watchdog 은 보내지 않는다.
+```bash
+AWS_PROFILE=seoulection scripts/create-prod-secrets.sh    # monitoring/alertmanager-webex(봇 토큰)가 없으면 입력받는다 (먼저)
+# → kube-prometheus-stack Sync (Alertmanager 설정·우리 규칙 user-deleted-consumers 가 바뀐다)
+```
+- 받는 곳·규칙: `platform/kube-prometheus-stack.values.yaml` 의 `alertmanager.config` · `additionalPrometheusRulesMap`
+- 🔴 Helm 은 리스트를 통째로 바꾼다 — `route.routes`·`receivers` 는 values 에 적은 것이 전부다(차트 기본 억제 규칙은 맵 키라 남는다)
+- 토큰을 바꾸려면: Webex 개발자 사이트에서 Regenerate → `kubectl -n monitoring delete secret alertmanager-webex` → 스크립트 다시
+- 테스트: `kubectl -n monitoring port-forward svc/kube-prometheus-stack-alertmanager 9093:9093` 뒤
+  `curl -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d '[{"labels":{"alertname":"WebexTest","severity":"warning"}}]'`
+
+### 카프카 소비자 지표 — kafka-exporter (`platform/kafka-exporter.values.yaml`)
+운영 Kafka(EC2 3대)에 붙어 소비자 그룹 lag·멤버 수를 Prometheus 로 낸다(job `kafka-exporter`, kafka 네임스페이스).
+회원 탈퇴 소비자 알림 3개(`UserDeletedConsumerStuck`·`UserDeletedConsumerMissing`·`KafkaExporterDown`)의 근거.
+```bash
+# → root Sync → kafka-exporter Sync
+kubectl -n kafka get pods -l app=prometheus-kafka-exporter
+# Prometheus /targets 에서 kafka-exporter UP, 쿼리 kafka_consumergroup_members 로 그룹 4개(product-catalog·skin·notification·recommendation)
+```
+
 ### 카프카 대시보드 — kafbat-ui (`platform/kafbat-ui.values.yaml`)
 카프카는 클러스터 밖 EC2 3대(`seoulection-prod-kafka-1/2/3`, Docker `apache/kafka:4.3.1`, KRaft, PLAINTEXT 9092). 클러스터엔 화면만.
 ```bash
