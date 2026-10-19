@@ -14,7 +14,11 @@ loki:
     type: filesystem                  # gp3 디스크(/var/loki) 에 저장. S3 아님
   schemaConfig:                       # 로그 색인 방식. 🔴 한 번 정한 뒤에는 바꾸지 말고 새 날짜로 항목을 "추가"한다
     configs:
-      - from: "2026-10-19"
+      # 🔴 from 은 "이 날짜 이후의 로그만 받는다"는 뜻이다. 처음에 설치일(2026-10-19)로 두었더니 며칠째 떠 있던 파드의
+      #    로그 파일 앞부분(그 이전 시각)을 "no schema config found" 500 으로 거절했고, Alloy 가 그 묶음을 계속 재전송했다.
+      #    과거로 당겼다 — 7일보다 오래된 줄은 어차피 reject_old_samples(168h)가 막는다.
+      #    (같은 날 바꿨다: 색인 방식이 그대로고 그 이전 데이터가 없어 안전했다. 이후로는 바꾸지 말 것)
+      - from: "2025-01-01"
         store: tsdb
         object_store: filesystem
         schema: v13
