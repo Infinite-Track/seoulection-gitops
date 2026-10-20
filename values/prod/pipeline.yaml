@@ -1,7 +1,7 @@
 image:
   repository: ghcr.io/infinite-track/seoulection-pipeline
-  # 🔴 자리표시 — data_pipeline 의 CI 가 첫 이미지를 올리면 그 sha 태그로 바꾼다. suspend 라 그 전엔 아무것도 안 받는다.
-  tag: sha-0000000
+  # ⚠️ 자동으로 안 올라간다 — data_pipeline 의 CI 는 GHCR 에 올리기만 한다. 새 버전은 GHCR 의 sha 태그로 손으로 바꾼다.
+  tag: sha-b6d87ed
 imagePullSecrets:
   - name: ghcr
 # 운영 시크릿 값(pipeline-secrets):
