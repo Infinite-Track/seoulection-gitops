@@ -1,0 +1,29 @@
+# admin-server — 백오피스(Thymeleaf). 코드는 server-V2 의 admin-app/ (2026-10-20 seoulection-admin 저장소에서 옮겨 옴).
+# 🔴 인증이 없다. Ingress 를 켜지 말 것 — 접속은 port-forward 로만:
+#      kubectl -n seoulection port-forward svc/admin-server 8181:8080   # 브라우저에서 http://localhost:8181
+# 🔴 DB 를 갖지 않는다 — 각 주인의 DB 에 소비자로 붙는다(Flyway 없음):
+#      product(성분·트렌딩·판매 링크) · skin(설문·피부 점수 정책) · Mongo(유튜버·영상·리뷰)
+#      identity·notification 은 연동 예정 — 주소(IDENTITY_/NOTIFICATION_DATASOURCE_URL)를 주면 읽기 전용으로 붙는다.
+# actuator 가 없어 probe 는 tcp(차트 기본값)다 — "포트가 열렸는가"까지만 본다.
+ports:
+  http: 8080
+
+javaOpts: "-Xmx320m"        # 백오피스 한 명이 쓴다 — EC2 시절(t3.micro)과 같은 상한
+resources:
+  requests:
+    cpu: 50m
+    memory: 384Mi
+  limits:
+    memory: 640Mi
+
+secretEnv:
+  # 내부 API(product-admin·notification-app 의 /internal/admin/v1/**) 호출용
+  ADMIN_PRODUCT_SERVICE_SERVICE_KEY: SERVICE_API_KEY
+  ADMIN_NOTIFICATION_SERVICE_SERVICE_KEY: SERVICE_API_KEY
+
+env:
+  SERVER_PORT: "8080"
+  ADMIN_PRODUCT_SERVICE_BASE_URL: http://product-admin:8080
+  ADMIN_NOTIFICATION_SERVICE_BASE_URL: http://notification-app:8080
+  # 기능성 자동 판정 — MFDS 키가 없는 채로 켜면 조회가 전부 FAILED 로 쌓인다. 키를 Secret 에 넣을 때 같이 켤 것.
+  FUNCTIONAL_SCREENING_ENABLED: "false"
