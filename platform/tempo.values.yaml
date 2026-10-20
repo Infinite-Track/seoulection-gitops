@@ -1,16 +1,39 @@
 # 작은 현재 트래픽에는 분산형 Tempo보다 single-binary가 운영 비용이 작다.
-# trace 본문은 S3에 15일 보관하고, WAL만 pod 로컬 디스크를 쓴다.
+# trace 본문은 S3에 7일 보관하고, WAL만 pod 로컬 디스크를 쓴다.
+#
+# 🔴 차트 3.x 는 Tempo 3.1 이다(ingester·compactor 가 live-store·backend-scheduler/worker 로 바뀜).
+#    3.x 기본값은 카프카 + block-builder 가 S3 에 쓰는 분산형 기준이라, single-binary 에서는
+#    live-store 가 30초마다 자른 작은 블록을 그대로 S3 에 올린다(블록 1개 = data.parquet·meta.json·bloom-0 3개 객체).
+#    trace 가 계속 들어오면(헬스체크·카프카 소비자) 하루 2,880 블록 ≈ 8,600 객체 PUT + 그만큼의 compaction 이 돈다(2026-10-20).
 replicas: 1
 
 tempo:
   reportingEnabled: false
-  retention: 360h
+  # 15일 → 7일. 장애 추적은 대부분 최근 며칠 안에서 끝나고, 같은 기간의 로그(Loki 14일)·지표가 따로 있다.
+  # → backend_scheduler·backend_worker 의 compaction.block_retention 으로 들어간다(retention 작업은 1시간마다).
+  # 🔴 infra envs/prod/platform/tempo.tf 의 S3 수명주기 만료(10일)는 이보다 길어야 한다 — 짧으면 Tempo 가 쓰는 블록이 S3 에서 먼저 사라진다.
+  retention: 168h
   resources:
     requests: { cpu: 100m, memory: 512Mi }
     limits: { memory: 1Gi }
+  liveStore:
+    # 30s(기본) → 5m. S3 에 올라가는 블록 수가 1/10 이 된다(하루 2,880 → 288).
+    # 🔴 5m 보다 늘리지 말 것: 검색은 최근 15분(query_backend_after)만 live-store 에, 그보다 오래된 구간은 S3 에만 묻는다.
+    #    "블록 자르기(max_block_duration) + S3 목록 갱신(blocklist_poll 5m)" 이 15분을 넘으면 그 사이 trace 가 검색에서 빠진다.
+    #    지금은 5m + 5m = 10m 이라 5분 여유가 있다.
+    max_block_duration: 5m
+    # S3 에 올린 뒤에도 20분(기본) 로컬에 남겨 둔다 — 최근 15분 검색이 live-store 에서 끝나도록. 그대로 둔다.
+    complete_block_timeout: 20m
+  backendScheduler:
+    # compaction 작업 목록(work.json 한 개)을 S3 에 덮어쓰는 주기. 1m(기본) → 5m: 하루 1,440 → 288 PUT.
+    # 스케줄러가 죽어도 잃는 것은 최대 5분치 작업 기록이고, 작업은 다음 주기에 다시 만들어진다.
+    backend_flush_interval: 5m
   storage:
     trace:
       backend: s3
+      # S3 블록 목록을 다시 읽는 주기(LIST + 새 블록의 meta.json GET + index.json.gz PUT). 기본 5m 를 명시만 한다.
+      # 🔴 늘리면 위 max_block_duration 과 합이 15분을 넘을 수 있다 — 둘을 함께 본다.
+      blocklist_poll: 5m
       s3:
         bucket: seoulection-prod-tempo
         endpoint: s3.us-east-1.amazonaws.com
@@ -31,6 +54,7 @@ serviceAccount:
   name: tempo
 
 # WAL은 재시작 뒤 복구할 수 있게 gp3에 둔다. 장기 trace 원본은 위 S3가 보관한다.
+# max_block_duration 5m 이라 WAL 에 쌓이는 양이 늘지만, 블록 하나 상한(max_block_bytes 50MB)이 있어 10Gi 로 충분하다.
 persistence:
   enabled: true
   storageClassName: gp3
@@ -40,4 +64,3 @@ persistence:
 serviceMonitor:
   enabled: true
   interval: 30s
-
