@@ -1,0 +1,17 @@
+# web — Next.js 프론트(seoulection-web). 사용자가 브라우저로 처음 닿는 곳.
+# 🔴 API 주소는 이미지에 구워져 있다(빌드 시점 — next.config.ts rewrites). 현재 이미지: https://api.myseoulection.com/api/v1
+#    → 환경변수로 못 바꾼다. 도메인을 EKS 로 옮기면(api.myseoulection.com → gateway) 이미지 그대로 EKS 백엔드를 부른다.
+# 🔴 Ingress 는 도메인 전환 때 켠다(운영 ALB). 그 전까지 접속은 port-forward 로만:
+#      kubectl -n seoulection port-forward svc/web 3000:3000   # 브라우저에서 http://localhost:3000
+# ⚠️ / 는 /main 으로 308 을 준다 → probe 는 tcp(차트 기본값)다.
+ports:
+  http: 3000
+
+javaOpts: ""                  # Node 앱 — JAVA_TOOL_OPTIONS 를 붙이지 않는다
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi

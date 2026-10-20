@@ -1,0 +1,4 @@
+# 로컬 이미지: docker build -t seoulection-web:local ../seoulection-web && k3d image import -c study seoulection-web:local
+image:
+  repository: seoulection-web
+  tag: local

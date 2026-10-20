@@ -1,0 +1,4 @@
+# 로컬 이미지: docker build -t seoulection-pipeline:local ../data_pipeline && k3d image import -c study seoulection-pipeline:local
+image:
+  repository: seoulection-pipeline
+  tag: local

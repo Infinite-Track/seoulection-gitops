@@ -1,0 +1,8 @@
+image:
+  repository: ghcr.io/infinite-track/seoulection-web
+  # ⚠️ 자동으로 안 올라간다 — seoulection-web 의 CI 는 GHCR 에 올리기만 하고 gitops 를 고치지 않는다.
+  #    새 버전은 GHCR 의 sha-<커밋> 태그로 이 줄을 손으로 바꾼다.
+  tag: sha-2d8d2cc
+imagePullSecrets:
+  - name: ghcr
+replicas: 2

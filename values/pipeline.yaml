@@ -1,0 +1,40 @@
+# pipeline — 데이터 파이프라인(data_pipeline). 유튜브 리뷰 수집 → 제품·성분 분석 → DocumentDB·product RDS 에 쓴다.
+# 상주 앱이 아니라 하루 한 번 도는 배치라 CronJob 이다(차트 cronJob.enabled → Deployment·Service 없음).
+#
+# 🔴 suspend: true — 2026-10 현재 정기 실행은 v1(Prefect 스케줄)에서만 한다. 여기서도 돌면 하루 두 번 실행되어
+#    DB 에 중복으로 쓰고 유료 API(Gemini·YouTube·Serper) 비용이 두 배가 된다. v1 스케줄을 끄는 날 false 로 바꾼다.
+# 손으로 한 번 돌려 보기(suspend 와 무관):
+#    kubectl -n seoulection create job --from=cronjob/pipeline pipeline-manual-$(date +%s)
+cronJob:
+  enabled: true
+  schedule: "0 1 * * *"       # v1 Prefect 와 같은 시각(매일 01:00 KST)
+  timeZone: Asia/Seoul
+  suspend: true
+  activeDeadlineSeconds: 21600  # 6시간 넘으면 강제 종료(멈춘 채 다음 날과 겹치지 않게)
+
+# PySpark(JVM)를 같이 띄운다 — 상주 앱보다 메모리를 크게 준다.
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    memory: 3Gi
+
+# 🔴 공용 app-secrets 가 아니라 전용 Secret 이다 — 키(Gemini·YouTube·Serper·INCI)가 파이프라인만 쓰는 것들이다.
+#    suspend 동안은 Secret 이 없어도 아무 일이 없다(Job 이 안 생긴다). 처음 돌리기 전에 만들 것:
+#      kubectl -n seoulection create secret generic pipeline-secrets \
+#        --from-literal=MONGODB_URI=... --from-literal=POSTGRES_URI=... --from-literal=GEMINI_API_KEY=... \
+#        --from-literal=INCI_API_KEY=... --from-literal=YOUTUBE_API_KEY=... --from-literal=SERPER_API_KEY=... \
+#        --from-literal=AMAZON_PARTNER_TAG=...
+secretName: pipeline-secrets
+secretEnv:
+  MONGODB_URI: MONGODB_URI
+  POSTGRES_URI: POSTGRES_URI
+  GEMINI_API_KEY: GEMINI_API_KEY
+  INCI_API_KEY: INCI_API_KEY
+  YOUTUBE_API_KEY: YOUTUBE_API_KEY
+  SERPER_API_KEY: SERPER_API_KEY
+  AMAZON_PARTNER_TAG: AMAZON_PARTNER_TAG
+
+env:
+  MONGODB_DB_NAME: seoulection
