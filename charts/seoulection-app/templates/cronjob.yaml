@@ -1,0 +1,71 @@
+{{- /*
+  cronJob.enabled 인 앱(배치 — 파이프라인)만 만들어진다. 이때 Deployment·Service·PDB 는 만들지 않는다.
+  🔴 suspend: true 면 스케줄이 와도 Job 을 만들지 않는다 — 다른 곳(v1 Prefect)에서 돌고 있을 때 이중 실행을 막는 스위치다.
+  ⚠️ 상주 앱용 probe·포트·javaOpts·observability 는 여기 없다 — 끝나는 작업이라 의미가 없다.
+*/}}
+{{- if .Values.cronJob.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "seoulection-app.name" . }}
+  labels:
+    {{- include "seoulection-app.labels" . | nindent 4 }}
+spec:
+  schedule: {{ required "cronJob.schedule 이 필요하다" .Values.cronJob.schedule | quote }}
+  timeZone: {{ .Values.cronJob.timeZone | quote }}
+  suspend: {{ .Values.cronJob.suspend }}
+  concurrencyPolicy: {{ .Values.cronJob.concurrencyPolicy }}
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.cronJob.backoffLimit }}
+      {{- with .Values.cronJob.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ . }}
+      {{- end }}
+      template:
+        metadata:
+          labels:
+            {{- include "seoulection-app.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/version: {{ .Values.image.tag | quote }}
+            app.kubernetes.io/part-of: seoulection
+        spec:
+          restartPolicy: Never
+          {{- if or .Values.serviceAccount.create .Values.serviceAccount.name }}
+          serviceAccountName: {{ .Values.serviceAccount.name | default (include "seoulection-app.name" .) }}
+          {{- end }}
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: app
+              image: "{{ required "image.repository 가 필요하다 (환경별 values)" .Values.image.repository }}:{{ required "image.tag 가 필요하다 (환경별 values)" .Values.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              {{- with .Values.command }}
+              command:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              env:
+                {{- range $name, $key := .Values.secretEnv }}
+                - name: {{ $name }}
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.secretName }}
+                      key: {{ $key }}
+                {{- end }}
+                {{- range $name, $value := .Values.env }}
+                - name: {{ $name }}
+                  value: {{ $value | quote }}
+                {{- end }}
+              resources:
+                {{- toYaml .Values.resources | nindent 16 }}
+{{- end }}
