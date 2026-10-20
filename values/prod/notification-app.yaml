@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/infinite-track/seoulection-notification
-  tag: sha-573954b
+  tag: sha-3895144
 imagePullSecrets:
   - name: ghcr
 replicas: 1                   # 🔴 주기 스캔이 포드마다 돈다 — 2개면 알림이 두 번 만들어질 수 있다
