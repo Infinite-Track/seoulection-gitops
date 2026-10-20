@@ -185,7 +185,14 @@ kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:909
 ### 분산 추적 — OpenTelemetry Collector + Tempo
 
 애플리케이션은 OTLP/HTTP(4318)로 `otel-collector.monitoring`에 trace만 보낸다. Collector는
-배치·Kubernetes 메타데이터를 붙여 Tempo에 전달하고, Tempo는 S3 `seoulection-prod-tempo`에 15일 보관한다.
+배치·Kubernetes 메타데이터를 붙여 Tempo에 전달하고, Tempo는 S3 `seoulection-prod-tempo`에 7일 보관한다.
+
+S3 쓰기·폴링 주기 (`platform/tempo.values.yaml`, 2026-10-20 조정):
+- 🔴 차트 3.x = Tempo 3.1. single-binary 에서는 live-store 가 자른 블록을 바로 S3 에 올린다. 기본 `max_block_duration` 30초면
+  하루 2,880 블록(≈8,600 객체 PUT)과 그만큼의 compaction 이 돈다 → **5분**으로 늘렸다(1/10)
+- 🔴 `max_block_duration` + `blocklist_poll`(5분) 은 15분(검색이 live-store 만 보는 최근 구간, `query_backend_after`) 보다 작아야 한다. 넘으면 그 사이 trace 가 검색에서 빠진다
+- 보관 7일(`tempo.retention`). S3 수명주기 만료 10일은 infra `envs/prod/platform/tempo.tf` 의 안전망 — 항상 retention 보다 길게
+- compaction 작업 목록(work.json) 덮어쓰기 1분 → 5분(`backendScheduler.backend_flush_interval`)
 메트릭과 로그는 중복 전송하지 않고 기존 Prometheus·Loki 경로를 유지한다.
 
 적용 순서:
