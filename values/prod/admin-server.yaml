@@ -1,0 +1,23 @@
+image:
+  repository: ghcr.io/infinite-track/seoulection-admin-server   # ⚠️ seoulection-admin 은 v1 EC2 어드민 이미지다 — 다른 이름
+  # 🔴 자리표시 — 이 태그의 이미지는 없다. server-V2 cd.yml 은 "sha-<16진수>" 모양만 바꾸므로("" 면 영영 안 바뀐다)
+  #    이 모양으로 둔다. cd 가 실제 태그로 바꾼 뒤에 ArgoCD Application 을 만들 것.
+  tag: sha-0000000
+imagePullSecrets:
+  - name: ghcr
+replicas: 1                   # 백오피스 한 명이 쓴다
+secretEnv:
+  PRODUCT_DATASOURCE_PASSWORD: PRODUCT_DB_PASSWORD
+  SKIN_DATASOURCE_PASSWORD: SKIN_DB_PASSWORD
+  MONGODB_URI: ADMIN_MONGODB_URI      # DocumentDB product (seoulection DB) — 파이프라인·product-admin 과 같이 쓴다
+env:
+  # ⚠️ RDS 는 DB 이름에 하이픈이 없다(로컬의 *-db 와 다르다)
+  PRODUCT_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
+  PRODUCT_DATASOURCE_USERNAME: seoulection_admin
+  SKIN_DATASOURCE_URL: jdbc:postgresql://seoulection-skin.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/skin
+  SKIN_DATASOURCE_USERNAME: seoulection_admin
+  # 연동 예정. 🔴 붙이기 전에 읽기 전용 DB 계정을 만들 것 — 지금 계정(seoulection_admin)은 RDS 관리자다.
+  #    앱이 세션을 읽기 전용으로 두긴 하지만 앱 코드가 되돌릴 수 있는 수준이다.
+  # IDENTITY_DATASOURCE_URL: jdbc:postgresql://seoulection-identity.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/identity_db
+  # NOTIFICATION_DATASOURCE_URL: jdbc:postgresql://seoulection-notification.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/notification
+  # 제품 사진 업로드(S3)는 아직 없다 — 비어 있으면 업로드할 때만 에러가 난다. Pod Identity(infra)를 만든 뒤 S3_BUCKET 등을 채운다.

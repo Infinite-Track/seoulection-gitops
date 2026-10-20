@@ -1,0 +1,14 @@
+image:
+  repository: seoulection-server-v2-admin-server
+  tag: latest
+env:
+  PRODUCT_DATASOURCE_URL: jdbc:postgresql://postgres.database:5432/product-db
+  PRODUCT_DATASOURCE_USERNAME: postgres
+  PRODUCT_DATASOURCE_PASSWORD: ""
+  SKIN_DATASOURCE_URL: jdbc:postgresql://postgres.database:5432/skin-db
+  SKIN_DATASOURCE_USERNAME: postgres
+  SKIN_DATASOURCE_PASSWORD: ""
+  # 연동 예정 — 쓰는 코드가 생기면 푼다
+  # IDENTITY_DATASOURCE_URL: jdbc:postgresql://postgres.database:5432/identity-db
+  # NOTIFICATION_DATASOURCE_URL: jdbc:postgresql://postgres.database:5432/notification-db
+  MONGODB_URI: mongodb://mongo.database:27017/seoulection
