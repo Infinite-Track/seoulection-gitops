@@ -124,7 +124,7 @@ alertmanager:
                 credentials_file: /etc/alertmanager/secrets/alertmanager-webex/bot-token
 
 # ── 우리 알림 규칙 — 회원 탈퇴 이벤트(identity.user.deleted.v1) 소비. 지표는 kafka-exporter(platform/kafka-exporter.values.yaml)
-#   소비자 4개(product-catalog·skin·notification·recommendation)는 실패하면 건너뛰지 않고 무제한 재시도한다 →
+#   소비자 4개(product-catalog·skin·notification-user-lifecycle·recommendation)는 실패하면 건너뛰지 않고 무제한 재시도한다 →
 #   멈춰도 에러로 끝나지 않으므로 lag·멤버 수가 유일한 신호다.
 additionalPrometheusRulesMap:
   user-deleted-consumers:
@@ -147,10 +147,11 @@ additionalPrometheusRulesMap:
             # 소비자가 아예 없다(서비스 다운·group-id 오타). 이때는 lag 지표가 안 생겨 위 규칙이 울리지 않는다
             expr: |
               (
-                sum by (consumergroup) (kafka_consumergroup_members{consumergroup=~"product-catalog|skin|notification|recommendation"}) == 0
+                sum by (consumergroup) (kafka_consumergroup_members{consumergroup=~"product-catalog|skin|notification-user-lifecycle|recommendation"}) == 0
                 or absent(kafka_consumergroup_members{consumergroup="product-catalog"})
                 or absent(kafka_consumergroup_members{consumergroup="skin"})
-                or absent(kafka_consumergroup_members{consumergroup="notification"})
+                # notification 은 리스너마다 계약(asyncapi.yaml)의 그룹을 쓴다 — 서비스 이름 "notification" 이 아니다(server-V2 #52)
+                or absent(kafka_consumergroup_members{consumergroup="notification-user-lifecycle"})
                 or absent(kafka_consumergroup_members{consumergroup="recommendation"})
               )
               and on() (up{job="kafka-exporter"} == 1)   # exporter 가 죽은 것은 KafkaExporterDown 이 알린다(중복 방지)
@@ -169,6 +170,34 @@ additionalPrometheusRulesMap:
             annotations:
               summary: "kafka-exporter 수집 실패 — 탈퇴 소비 알림이 꺼진 상태"
               description: "kafka 네임스페이스의 kafka-exporter 파드·로그와 Kafka(kafka-N.kafka.internal:9092) 연결을 확인할 것."
+      # ── 피부분석 만료(skin.analysis.expired.v1) 소비 — notification 재분석 알림. 탈퇴와 같이 무제한 재시도라 lag·멤버 수가 유일한 신호다
+      - name: analysis-expired-consumers
+        rules:
+          - alert: AnalysisExpiredConsumerStuck
+            # skin 은 하루 한 번(03:00 UTC) 몰아서 발행한다. 정상이면 몇 초 안에 0
+            expr: |
+              sum by (consumergroup) (kafka_consumergroup_lag{topic="skin.analysis.expired.v1"}) > 0
+              and
+              sum by (consumergroup) (increase(kafka_consumergroup_current_offset{topic="skin.analysis.expired.v1"}[15m])) == 0
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부분석 재알림 처리가 멈췄다 — {{ $labels.consumergroup }}"
+              description: "밀린 만료 이벤트 {{ $value }}건이 15분째 처리되지 않는다. notification-app 로그에서 '처리할 수 없는 피부분석 만료 이벤트'·identity 조회 실패를 찾을 것."
+          - alert: AnalysisExpiredConsumerMissing
+            expr: |
+              (
+                sum by (consumergroup) (kafka_consumergroup_members{consumergroup="notification-analysis-expired"}) == 0
+                or absent(kafka_consumergroup_members{consumergroup="notification-analysis-expired"})
+              )
+              and on() (up{job="kafka-exporter"} == 1)
+            for: 10m
+            labels:
+              severity: warning     # 놓쳐도 다음 날 재발행되고 7일 보관이라 탈퇴(critical)보다 한 단계 낮다
+            annotations:
+              summary: "피부분석 재알림 소비자가 없다 — notification-analysis-expired"
+              description: "10분째 소비자 그룹 멤버가 0이다. notification-app 파드와 group-id 설정을 확인할 것."
 
 # ── 호스트·k8s 객체 지표 (작다)
 nodeExporter:
