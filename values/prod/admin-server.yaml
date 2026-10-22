@@ -2,7 +2,7 @@ image:
   repository: ghcr.io/infinite-track/seoulection-admin-server   # ⚠️ seoulection-admin 은 v1 EC2 어드민 이미지다 — 다른 이름
   # 🔴 자리표시 — 이 태그의 이미지는 없다. server-V2 cd.yml 은 "sha-<16진수>" 모양만 바꾸므로("" 면 영영 안 바뀐다)
   #    이 모양으로 둔다. cd 가 실제 태그로 바꾼 뒤에 ArgoCD Application 을 만들 것.
-  tag: sha-3895144
+  tag: sha-b6031be
 imagePullSecrets:
   - name: ghcr
 replicas: 1                   # 백오피스 한 명이 쓴다

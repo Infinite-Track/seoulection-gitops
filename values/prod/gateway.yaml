@@ -1,7 +1,7 @@
 # 운영 EKS — 이미지는 CD 가 GHCR 에 올린 것. 🔴 태그는 sha-<커밋> (latest 금지)
 image:
   repository: ghcr.io/infinite-track/seoulection-gateway
-  tag: sha-3895144
+  tag: sha-b6031be
 imagePullSecrets:
   - name: ghcr                # 사람이 직접 만든다 (platform/README.md 5단계)
 replicas: 2
