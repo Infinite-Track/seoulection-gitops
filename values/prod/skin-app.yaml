@@ -17,6 +17,7 @@ secretEnv:
   MONGODB_URI: SKIN_MONGODB_URI       # DocumentDB skin — 비밀번호가 든 URI 라 통째로 Secret
   AILABTOOLS_API_KEY: AILABTOOLS_API_KEY   # Secrets Manager seoulection/prod/skin
 env:
+  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS: "true"
   SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-skin.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/skin
   SPRING_DATASOURCE_USERNAME: seoulection_admin
   REDIS_HOST: seoulection-skin.m67ndq.ng.0001.use1.cache.amazonaws.com    # 비회원 분석 저장 티켓의 1회 사용 기록(분석 횟수 한도는 server-V2 #50 에서 없앴다)
