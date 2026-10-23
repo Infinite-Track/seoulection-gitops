@@ -7,3 +7,6 @@ imagePullSecrets:
 # 운영 시크릿 값(pipeline-secrets):
 #   MONGODB_URI   DocumentDB product 클러스터의 seoulection DB — 어드민의 ADMIN_MONGODB_URI 와 같은 곳
 #   POSTGRES_URI  product RDS — postgresql://seoulection_admin:<PRODUCT_DB_PASSWORD>@seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
+
+networkPolicy:
+  enabled: true             # CronJob 이라 받을 트래픽이 없다 → 전부 막는다

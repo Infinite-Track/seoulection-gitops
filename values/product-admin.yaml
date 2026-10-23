@@ -26,3 +26,9 @@ env:
   MANAGEMENT_PORT: "9091"
   # 파이프라인 요약 이벤트(pipeline.product.summarized.v1) 소비 — server-V2 #44 부터. 🔴 없으면 기동 실패(기본값 없음).
   KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
+
+# 이 앱 http 포트를 부를 수 있는 앱 (운영에서 networkPolicy.enabled 일 때만 적용)
+#   admin-server(상품·성분 쓰기 ADMIN_PRODUCT_SERVICE_BASE_URL) — gateway 는 라우팅하지 않는다
+# 🔴 새 서비스 간 호출(…_BASE_URL)을 추가하면 받는 쪽 목록에도 더할 것 — 빠뜨리면 그 호출이 타임아웃 난다
+networkPolicy:
+  allowFromApps: [admin-server]

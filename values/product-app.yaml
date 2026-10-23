@@ -25,3 +25,9 @@ resources:
     memory: 640Mi
   limits:
     memory: 1Gi
+
+# 이 앱 http 포트를 부를 수 있는 앱 (운영에서 networkPolicy.enabled 일 때만 적용)
+#   gateway(라우팅) · notification(신상품 피드 PRODUCT_BASE_URL) · recommendation(후보·카탈로그 PRODUCT_BASE_URL)
+# 🔴 새 서비스 간 호출(…_BASE_URL)을 추가하면 받는 쪽 목록에도 더할 것 — 빠뜨리면 그 호출이 타임아웃 난다
+networkPolicy:
+  allowFromApps: [gateway, notification-app, recommendation-app]

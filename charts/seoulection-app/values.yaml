@@ -90,6 +90,17 @@ ingress:
   annotations: {}
   host: ""
 
+# 포드로 "들어오는" 트래픽을 허용 목록으로만 받는다(templates/networkpolicy.yaml).
+# 켜면 이 앱 포드는 아래에 적은 출발지 말고는 아무도 못 들어온다 — 목록이 비면 전부 막힌다(admin-server·web).
+# 🔴 헤더 모드 서비스(skin·product·notification·recommendation)는 X-Seoulection-* 헤더를 그대로 믿는다 →
+#    gateway·정해진 서비스 말고 다른 포드가 직접 부르지 못하게 하는 게 이 정책의 목적이다.
+# 나가는 트래픽(egress)은 막지 않는다. kubelet probe(노드 IP)와 port-forward 는 정책과 상관없이 된다.
+networkPolicy:
+  enabled: false            # 운영 values/prod/<앱>.yaml 에서 켠다 (로컬 k3d 는 꺼 둔다)
+  allowFromApps: []         # http 포트로 부를 수 있는 같은 네임스페이스 앱의 릴리스 이름. 예: [gateway, notification-app]
+  monitoringNamespace: monitoring   # serviceMonitor 를 켠 앱은 여기서 management 포트를 긁어 가게 자동으로 연다
+  extraIngress: []          # 그 밖의 출발지(ALB 서브넷 등) — NetworkPolicy ingress 규칙 그대로
+
 # 배치 앱(파이프라인)용. enabled 면 Deployment·Service·PDB 대신 CronJob 하나만 만든다(templates/cronjob.yaml).
 cronJob:
   enabled: false

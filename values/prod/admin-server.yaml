@@ -21,3 +21,6 @@ env:
   # IDENTITY_DATASOURCE_URL: jdbc:postgresql://seoulection-identity.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/identity_db
   # NOTIFICATION_DATASOURCE_URL: jdbc:postgresql://seoulection-notification.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/notification
   # 제품 사진 업로드(S3)는 아직 없다 — 비어 있으면 업로드할 때만 에러가 난다. Pod Identity(infra)를 만든 뒤 S3_BUCKET 등을 채운다.
+
+networkPolicy:
+  enabled: true             # 들어오는 트래픽 허용 목록 (values/admin-server.yaml 의 allowFromApps)

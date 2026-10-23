@@ -20,3 +20,9 @@ env:
   IDENTITY_BASE_URL: http://identity-app:8080   # 동의 확인. 실패하면 분석을 거부한다(fail-closed)
   SKIN_ANALYZER: mock
   KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
+
+# 이 앱 http 포트를 부를 수 있는 앱 (운영에서 networkPolicy.enabled 일 때만 적용)
+#   gateway(라우팅) · recommendation(추천 입력 SKIN_BASE_URL)
+# 🔴 새 서비스 간 호출(…_BASE_URL)을 추가하면 받는 쪽 목록에도 더할 것 — 빠뜨리면 그 호출이 타임아웃 난다
+networkPolicy:
+  allowFromApps: [gateway, recommendation-app]

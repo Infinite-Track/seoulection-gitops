@@ -14,3 +14,6 @@ env:
   SPRING_APPLICATION_JSON: '{"management":{"metrics":{"distribution":{"percentiles-histogram":{"http.server.requests":true}}}}}'
   SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
   SPRING_DATASOURCE_USERNAME: seoulection_admin
+
+networkPolicy:
+  enabled: true             # 들어오는 트래픽 허용 목록 (values/product-admin.yaml 의 allowFromApps)

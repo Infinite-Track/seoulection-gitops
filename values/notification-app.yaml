@@ -17,3 +17,9 @@ env:
   # logging = 로그만 남기고 안 보낸다. fcm 으로 바꾸려면 Firebase 키 파일을 Secret 으로 마운트해야 한다(아직 없음)
   NOTIFICATION_PUSH_PROVIDER: logging
   KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
+
+# 이 앱 http 포트를 부를 수 있는 앱 (운영에서 networkPolicy.enabled 일 때만 적용)
+#   gateway(라우팅) · admin-server(기기 조회 ADMIN_NOTIFICATION_SERVICE_BASE_URL)
+# 🔴 새 서비스 간 호출(…_BASE_URL)을 추가하면 받는 쪽 목록에도 더할 것 — 빠뜨리면 그 호출이 타임아웃 난다
+networkPolicy:
+  allowFromApps: [gateway, admin-server]
