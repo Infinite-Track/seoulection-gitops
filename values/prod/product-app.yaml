@@ -11,7 +11,7 @@ secretEnv:
   SERVICE_API_KEY: SERVICE_API_KEY
   SPRING_DATASOURCE_PASSWORD: PRODUCT_DB_PASSWORD
 env:
-  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS: "true"
+  SPRING_APPLICATION_JSON: '{"management":{"metrics":{"distribution":{"percentiles-histogram":{"http.server.requests":true}}}}}'
   SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
   SPRING_DATASOURCE_USERNAME: seoulection_admin
   REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com    # header 모드라 거의 안 쓴다 — identity 와 같은 곳을 가리켜 둔다
