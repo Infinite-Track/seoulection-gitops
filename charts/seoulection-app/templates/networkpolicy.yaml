@@ -1,0 +1,51 @@
+{{- /*
+  이 앱 포드로 들어오는 트래픽의 허용 목록. 정책이 고른 포드는 여기 없는 출발지를 전부 거절한다.
+  - allowFromApps: 같은 네임스페이스 앱 → http 포트 (서비스 간 동기 호출)
+  - serviceMonitor 를 켠 앱: monitoring 네임스페이스(Prometheus) → management 포트
+  - extraIngress: 그 밖의 규칙 (gateway 의 ALB 서브넷 등)
+  🔴 포트는 이름이 아니라 숫자로 적는다 — 번호가 확실하고, 정책 엔진마다 이름 포트 지원이 다르다.
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $scrape := and .Values.serviceMonitor.enabled .Values.ports.management (not .Values.cronJob.enabled) }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "seoulection-app.name" . }}
+  labels:
+    {{- include "seoulection-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "seoulection-app.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  {{- if or $np.allowFromApps $scrape $np.extraIngress }}
+  ingress:
+    {{- with $np.allowFromApps }}
+    - from:
+        {{- range . }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $.Values.ports.http }}
+    {{- end }}
+    {{- if $scrape }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.monitoringNamespace }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.ports.management }}
+    {{- end }}
+    {{- with $np.extraIngress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- else }}
+  ingress: []               # 허용 목록이 비었다 = 아무도 못 들어온다
+  {{- end }}
+{{- end }}

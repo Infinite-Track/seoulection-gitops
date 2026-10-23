@@ -23,3 +23,6 @@ env:
   APPLE_CLIENT_ID: com.infinitetrack.myseoulection
   APPLE_TEAM_ID: YPP6NPL2X6
   APPLE_KEY_ID: XUJAMS3DAF
+
+networkPolicy:
+  enabled: true             # 들어오는 트래픽 허용 목록 (values/identity-app.yaml 의 allowFromApps)

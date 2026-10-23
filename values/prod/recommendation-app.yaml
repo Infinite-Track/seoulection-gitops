@@ -9,7 +9,9 @@ observability:
   runtime: python
 secretEnv:
   DATABASE_URL: RECOMMENDATION_DATABASE_URL   # RDS recommendation — 비밀번호가 URL 안에 있어 통째로 Secret
-  POSTHOG_PROJECT_TOKEN: POSTHOG_PROJECT_TOKEN # Secrets Manager seoulection/prod/recommendation
 env:
-  POSTHOG_ENABLED: "true"
+  POSTHOG_ENABLED: "false"                    # stage 부하테스트 중 외부 분석 이벤트 전송 금지
   REDIS_URL: redis://seoulection-recommendation.m67ndq.ng.0001.use1.cache.amazonaws.com:6379/0   # 추천 제외 목록·비회원 정책
+
+networkPolicy:
+  enabled: true             # 들어오는 트래픽 허용 목록 (values/recommendation-app.yaml 의 allowFromApps)

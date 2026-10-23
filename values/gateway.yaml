@@ -16,3 +16,9 @@ env:
   GATEWAY_PRODUCT_URI: http://product-app:8080
   GATEWAY_RECOMMENDATION_URI: http://recommendation-app:8000
   GATEWAY_NOTIFICATION_URI: http://notification-app:8080
+
+# 이 앱 http 포트를 부를 수 있는 앱 (운영에서 networkPolicy.enabled 일 때만 적용)
+#   같은 네임스페이스 앱은 아무도 부르지 않는다. 바깥(ALB)은 values/prod/gateway.yaml 의 extraIngress
+# 🔴 새 서비스 간 호출(…_BASE_URL)을 추가하면 받는 쪽 목록에도 더할 것 — 빠뜨리면 그 호출이 타임아웃 난다
+networkPolicy:
+  allowFromApps: []

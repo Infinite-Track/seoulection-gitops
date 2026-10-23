@@ -4,7 +4,10 @@ image:
   #    새 버전은 GHCR 의 sha-<커밋> 태그로 이 줄을 손으로 바꾼다.
   # dev 브랜치 이미지(dev-sha-*): API 주소가 EKS 게이트웨이(http://gateway:8080/api/v1)로 구워져 있다 — 웹 ci.yml 참고.
   #   main 이미지(sha-*)는 실서비스 API(https://api.myseoulection.com)를 부른다. EKS 에서 V2 를 시험하는 동안은 dev 이미지를 쓴다.
-  tag: dev-sha-f53798f
+  tag: dev-sha-acd8d15
 imagePullSecrets:
   - name: ghcr
 replicas: 2
+
+networkPolicy:
+  enabled: true             # 들어오는 트래픽 허용 목록 (values/web.yaml 의 allowFromApps)

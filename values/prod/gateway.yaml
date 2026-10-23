@@ -22,3 +22,16 @@ ingress:
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'    # 🔴 도메인·ACM 인증서가 생기면 HTTPS 443 + ssl-redirect 로
     alb.ingress.kubernetes.io/healthcheck-path: /
     alb.ingress.kubernetes.io/success-codes: "200-499"         # gateway 에 actuator 가 없다 — 프로세스가 응답하면 정상
+
+networkPolicy:
+  enabled: true
+  # ALB(target-type: ip)는 퍼블릭 서브넷의 ALB 노드에서 포드 IP 로 바로 온다 — 요청과 헬스체크 모두.
+  # 대역 = infra envs/prod/network/main.tf 의 public_subnets. 🔴 서브넷이 바뀌면 같이 바꿀 것
+  extraIngress:
+    - from:
+        - ipBlock: { cidr: 10.20.48.0/24 }
+        - ipBlock: { cidr: 10.20.49.0/24 }
+        - ipBlock: { cidr: 10.20.50.0/24 }
+      ports:
+        - protocol: TCP
+          port: 8080

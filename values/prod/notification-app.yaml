@@ -15,3 +15,7 @@ env:
   SPRING_DATASOURCE_USERNAME: seoulection_admin
   REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com
   REDIS_PORT: "6379"
+  NOTIFICATION_PUSH_PROVIDER: logging  # FCM 등 외부 발송 없이 알림 생성·소비 결과만 로그로 남긴다
+
+networkPolicy:
+  enabled: true             # 들어오는 트래픽 허용 목록 (values/notification-app.yaml 의 allowFromApps)

@@ -27,3 +27,9 @@ env:
   ADMIN_NOTIFICATION_SERVICE_BASE_URL: http://notification-app:8080
   # 기능성 자동 판정 — MFDS 키가 없는 채로 켜면 조회가 전부 FAILED 로 쌓인다. 키를 Secret 에 넣을 때 같이 켤 것.
   FUNCTIONAL_SCREENING_ENABLED: "false"
+
+# 이 앱 http 포트를 부를 수 있는 앱 (운영에서 networkPolicy.enabled 일 때만 적용)
+#   아무도 부르지 않는다 — 사람은 kubectl port-forward 로만 들어온다(정책과 상관없음)
+# 🔴 새 서비스 간 호출(…_BASE_URL)을 추가하면 받는 쪽 목록에도 더할 것 — 빠뜨리면 그 호출이 타임아웃 난다
+networkPolicy:
+  allowFromApps: []

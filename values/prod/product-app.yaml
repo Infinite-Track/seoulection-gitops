@@ -16,3 +16,6 @@ env:
   SPRING_DATASOURCE_USERNAME: seoulection_admin
   REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com    # header 모드라 거의 안 쓴다 — identity 와 같은 곳을 가리켜 둔다
   REDIS_PORT: "6379"
+
+networkPolicy:
+  enabled: true             # 들어오는 트래픽 허용 목록 (values/product-app.yaml 의 allowFromApps)
