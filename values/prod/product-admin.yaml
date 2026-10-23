@@ -11,6 +11,6 @@ secretEnv:
   SPRING_DATASOURCE_PASSWORD: PRODUCT_DB_PASSWORD
   MONGODB_URI: ADMIN_MONGODB_URI      # DocumentDB product (seoulection DB) — 파이프라인·어드민과 같이 쓴다
 env:
-  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS: "true"
+  SPRING_APPLICATION_JSON: '{"management":{"metrics":{"distribution":{"percentiles-histogram":{"http.server.requests":true}}}}}'
   SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
   SPRING_DATASOURCE_USERNAME: seoulection_admin
