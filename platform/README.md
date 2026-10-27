@@ -87,10 +87,11 @@ kubectl -n kube-system rollout status deploy/aws-load-balancer-controller
 
 ## 5. Secret
 
-앱 비밀값 — RDS·DocumentDB 비밀번호는 Secrets Manager 에서 읽고, JWT·서비스 키는 새로 만든다(다시 돌려도 안 바뀐다).
+bootstrap 비밀값(ArgoCD 저장소 인증·Grafana·kafbat-ui·Webex) — 금고에서 읽거나 없을 때만 만든다(다시 돌려도 안 바뀐다).
 ```bash
 AWS_PROFILE=seoulection scripts/create-prod-secrets.sh
 ```
+앱 비밀값 `seoulection/app-secrets`(키 12개)는 **External Secrets 가 만든다** — 아래 8절 "비밀값 자동 반영". 스크립트는 더 이상 만들지 않는다.
 GHCR 이미지 받기용 — **사람이 직접**. GitHub 토큰(classic, `read:packages`)이 필요하다.
 ```bash
 read -rs GHCR_TOKEN                     # 토큰을 붙여넣고 엔터 (화면·기록에 안 남는다)
@@ -279,6 +280,28 @@ kubectl -n kafka get secret kafbat-ui-auth -o jsonpath='{.data.SPRING_SECURITY_U
 - 브로커 설정은 EC2 의 `/opt/kafka/config/server.properties`(compose 로 마운트). 보는 법: `aws ssm send-command --instance-ids <id> --document-name AWS-RunShellScript --parameters 'commands=["sudo grep -E \"^(listeners|advertised)\" /opt/kafka/config/server.properties"]'`
 - 브로커 지표(JMX exporter 9404)는 아직 없다 — SG 는 뚫려 있으니 EC2 에 exporter 를 붙이면 Prometheus `additionalScrapeConfigs` 로 긁을 수 있다
 
+### 비밀값 자동 반영 — External Secrets + Reloader (2026-10-27)
+RDS·DocumentDB 관리자 비밀번호는 Secrets Manager 가 **7일마다 자동으로 바꾼다.** 전에는 사람이 스크립트를 다시 돌려야 했고,
+2026-10-27 skin-app 새 포드가 옛 비밀번호로 `password authentication failed` → CrashLoop 에 빠졌다.
+- **External Secrets**(`platform/external-secrets.values.yaml`, external-secrets 네임스페이스): `platform/secrets/` 의 요청서대로 금고를 **5분마다** 읽어 `seoulection/app-secrets` 를 맞춘다.
+  권한은 infra `envs/prod/platform/external_secrets.tf`(Pod Identity, 읽기 전용) — 🔴 infra 를 먼저 apply 해야 한다
+- **Reloader**(`platform/reloader.values.yaml`, reloader 네임스페이스): `app-secrets` 값이 바뀌면 그걸 쓰는 Deployment 를 롤링 재시작한다.
+  대상 표시는 앱 차트 Deployment 의 `secret.reloader.stakater.com/reload` (secretEnv 가 있는 앱만)
+- 바뀐 비밀번호가 앱에 닿기까지: 최대 5분(금고 조회) + 롤링 재시작. 그동안 떠 있는 파드는 이미 맺은 DB 연결로 버틴다
+```bash
+# 0) infra: terraform -chdir=envs/prod/platform apply  (seoulection-external-secrets 역할 + Pod Identity)
+# 1) 머지 → root Sync → external-secrets Sync(ServerSideApply·CreateNamespace) → reloader Sync(CreateNamespace) → app-secrets Sync
+kubectl -n external-secrets get pods                      # external-secrets · webhook · cert-controller Running
+kubectl -n seoulection get externalsecret app-secrets     # STATUS SecretSynced, READY True
+# 2) 스크립트가 만든 옛 app-secrets 는 External Secrets 소유가 아니라 덮어쓰지 않는다 → STATUS 가 SecretSyncedError 면 지우고 다시 맞춘다
+#    (떠 있는 파드는 이미 읽은 값을 쓰므로 영향 없다. 새로 뜨는 파드만 몇 초 기다린다)
+kubectl -n seoulection delete secret app-secrets
+kubectl -n seoulection annotate externalsecret app-secrets force-sync="$(date +%s)" --overwrite
+kubectl -n seoulection get secret app-secrets -o json | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]))'   # 12
+```
+- 🔴 RDS 관리자 비밀번호 금고의 ARN 은 `platform/secrets/app-secrets.yaml` 에 적혀 있다 — DB 를 새로 만들면 ARN 이 바뀌니 거기도 바꾼다
+- 동작 확인(선택): `aws secretsmanager rotate-secret --secret-id <rds!db-… ARN>` → 5분 안에 Secret 이 바뀌고 앱이 차례로 재시작된다
+
 ### 카프카 토픽 — seoulection-event-contracts (`argocd/applications/platform/kafka-topics.yaml`)
 토픽 정의는 그 레포의 `catalog/topics.yaml`. 머지되면 ArgoCD(automated) 가 kafka 네임스페이스에 Job 을 띄워 `kafka-topics.sh` 로 반영한다(그 레포 deploy/README.md).
 ArgoCD 가 그 레포를 읽는 인증은 `scripts/create-prod-secrets.sh` 의 조직 공통 repo-creds. 🔴 GitHub App(argocd-seoulection) 설치에 레포가 추가돼 있어야 한다.
@@ -290,7 +313,8 @@ kubectl -n kafka logs job/ensure-topics -c ensure         # 생성 로그
 
 ## 주의
 
-- 🔴 **RDS 관리자 비밀번호는 기본으로 7일마다 자동으로 바뀐다.** 바뀌면 DB 접속이 끊긴다 → `scripts/create-prod-secrets.sh` 를 다시 돌리고 `kubectl -n seoulection rollout restart deploy`. 근본 해결은 External Secrets(infra 다음 일 B)
+- 🔴 **RDS 관리자 비밀번호는 기본으로 7일마다 자동으로 바뀐다.** External Secrets + Reloader 가 5분 안에 맞추고 앱을 재시작한다(8절 "비밀값 자동 반영").
+  자동 반영이 멈췄으면(`kubectl -n seoulection get externalsecret app-secrets` 가 SecretSynced 가 아니면) 원인부터 본다: `kubectl -n seoulection describe externalsecret app-secrets`
 - 앱이 **DB 관리자 계정**(`seoulection_admin`)으로 붙는다 — 앱 전용 계정은 infra 다음 일 C
 - DocumentDB 는 **클러스터당 서버 1대** — 서버가 죽으면 새로 뜰 때까지 멈춘다. 전환 전에 2대로
 - Valkey·DocumentDB 는 **전송 암호화(TLS) 꺼짐** — 앱 설정과 함께 켜야 한다
