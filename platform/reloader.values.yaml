@@ -1,0 +1,18 @@
+# Reloader — Secret·ConfigMap 이 바뀌면 그걸 쓰는 Deployment 를 롤링 재시작한다.
+# 환경변수(secretKeyRef)는 파드가 뜰 때만 읽혀서, External Secrets 가 app-secrets 를 바꿔도 떠 있는 파드는 옛 값을 쓴다.
+# 앱 차트(charts/seoulection-app)의 Deployment 에 secret.reloader.stakater.com/reload: app-secrets 가 붙어 있다 —
+# 붙은 Deployment 만 재시작한다(autoReloadAll 은 끈 채로 둔다).
+
+reloader:
+  # 🔴 annotations — 파드 템플릿에 annotation 하나만 더한다. 기본(env-vars)은 컨테이너 env 배열을 고쳐서
+  #    ArgoCD selfHeal 이 Git 과 다르다며 되돌리고, 그러면 다시 재시작되는 루프가 생긴다.
+  reloadStrategy: annotations
+  watchGlobally: true
+  ignoreConfigMaps: true          # 지금은 Secret 만 본다
+  deployment:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi

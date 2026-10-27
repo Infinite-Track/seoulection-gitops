@@ -1,0 +1,27 @@
+# Reloader — values 는 platform/reloader.values.yaml. app-secrets 가 바뀌면 앱 Deployment 를 재시작한다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reloader
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git            # values 는 이 저장소에서
+      targetRevision: main
+      ref: values
+    - repoURL: https://stakater.github.io/stakater-charts
+      chart: reloader
+      targetRevision: 2.2.18            # = helm --version (Reloader v1.4.22). 올릴 때 여기만 바꾼다
+      helm:
+        releaseName: reloader
+        valueFiles:
+          - $values/platform/reloader.values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: reloader
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
