@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/infinite-track/seoulection-skin
-  tag: sha-04c0284
+  tag: sha-21a19ce
 imagePullSecrets:
   - name: ghcr
 replicas: 2
