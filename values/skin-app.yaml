@@ -16,6 +16,8 @@ secretEnv:
 env:
   SERVER_PORT: "8080"
   MANAGEMENT_PORT: "9091"
+  # Tomcat 요청 스레드의 busy/max 지표를 Actuator/Prometheus에 노출한다.
+  SERVER_TOMCAT_MBEANREGISTRY_ENABLED: "true"
   APP_AUTH_MODE: header
   IDENTITY_BASE_URL: http://identity-app:8080   # 동의 확인. 실패하면 분석을 거부한다(fail-closed)
   SKIN_ANALYZER: mock
