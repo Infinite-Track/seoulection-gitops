@@ -2,14 +2,18 @@
 # 환경마다 다른 값(이미지·Redis·Ingress)은 values/<환경>/gateway.yaml.
 ports:
   http: 8080
+  management: 9091          # actuator(JVM·Tomcat 지표). 🔴 Ingress·ALB 는 http 포트만 본다 — 이 포트는 밖으로 열리지 않는다
 probe:
-  type: tcp                 # actuator 없음
+  type: tcp                 # ⚠️ actuator 가 생겼지만 probe 는 그대로 둔다 — 지표만 켜는 변경이라 동작을 바꾸지 않는다
+serviceMonitor:
+  enabled: true             # /actuator/prometheus → Prometheus. NetworkPolicy 가 monitoring 네임스페이스에 management 포트를 연다
 
 secretEnv:
   JWT_SECRET: JWT_SECRET    # 🔴 identity 와 같은 값이어야 한다 — 갈리면 로그인은 되는데 그다음 API 가 전부 401
 
 env:
   SERVER_PORT: "8080"       # 기본값 8084 를 다른 앱과 같은 8080 으로 맞춘다 (포드마다 IP 가 달라 겹쳐도 된다)
+  MANAGEMENT_PORT: "9091"   # 기본값 9184 를 다른 앱과 같은 9091 로 맞춘다
   # 같은 네임스페이스라 Service 이름만으로 찾아간다 (CoreDNS)
   GATEWAY_IDENTITY_URI: http://identity-app:8080
   GATEWAY_SKIN_URI: http://skin-app:8080
