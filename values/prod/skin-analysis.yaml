@@ -4,8 +4,47 @@ image:
   digest: sha256:21129e2e738c66edec4bb299edc4c2b4c87fc3c4a0c7a7a63a119c73a9fb402f
   pullPolicy: IfNotPresent
 
-# Kafka 파티션 3개를 각각 처리하도록 모델 워커를 3대로 운영한다.
+# 모델 워커 대수는 KEDA 가 Kafka consumer lag 로 1~3대 사이에서 정한다(아래 keda). replicas 는 keda.enabled=false 일 때만 쓰인다.
 replicas: 3
+
+# ── 자동 확장 (KEDA Kafka scaler) ─────────────────────────────────────────────────────────────
+# 근거(TC-AI-02 Step 테스트, 2026-11-04): 워커 1대 = 1건 약 10초 순차 처리 = 분당 6.0건.
+#   목표 대수 = ceil(전체 lag ÷ lagThreshold), 최대 3대(파티션 3개 — 4대째부터는 할당받을 파티션이 없다).
+#   lagThreshold 3: 새 파드가 처리를 시작하기까지 모델 다운로드·초기화(최대 3분)와 리밸런싱이 걸린다.
+#     그동안에도 lag 가 쌓이므로, 대기 약 30초(3 ÷ 6건/분) 수준에서 미리 확장을 시작해 60초 완료 목표를 지킨다.
+#   lag 1~3 → 1대, 4~6 → 2대, 7 이상 → 3대.
+# 🔴 모델 노드그룹은 아직 3대 고정이다(노드 자동 확장 도구 없음). 파드만 1~3대로 움직이고 노드 비용은 그대로다.
+keda:
+  enabled: true
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  pollingInterval: 15
+  # lag 조회가 연속 3번(약 45초) 실패하면 최대 대수로 고정한다 — Kafka 를 못 보는 동안 적게 돌다 밀리는 것보다 낫다
+  fallback:
+    failureThreshold: 3
+    replicas: 3
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30   # 30초 동안 계속 더 필요하다고 나와야 늘린다 — 순간 버스트로 리밸런싱하지 않게
+      policies:
+        - type: Pods
+          value: 2                     # 급하면 1 → 3 한 번에
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 600  # 최근 10분 동안 나온 목표 대수 중 가장 큰 값을 쓴다 = 10분 내내 적게 나와야 줄인다
+      policies:
+        - type: Pods
+          value: 1                     # 한 번에 1대씩, 5분 간격
+          periodSeconds: 300
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
+        consumerGroup: skin-analysis
+        topic: skin.analysis.requested.v1
+        lagThreshold: "3"
+        offsetResetPolicy: latest      # 커밋된 오프셋이 없는 파티션에서만 쓰인다. 그룹 skin-analysis 는 이미 커밋돼 있다
+        allowIdleConsumers: "false"    # 파티션 수(3)보다 많이 늘리지 않는다
 
 initContainers:
   - name: download-model

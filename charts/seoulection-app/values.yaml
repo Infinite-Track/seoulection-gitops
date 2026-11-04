@@ -110,6 +110,17 @@ networkPolicy:
   monitoringNamespace: monitoring   # serviceMonitor 를 켠 앱은 여기서 management 포트를 긁어 가게 자동으로 연다
   extraIngress: []          # 그 밖의 출발지(ALB 서브넷 등) — NetworkPolicy ingress 규칙 그대로
 
+# 외부 지표(Kafka consumer lag 등)로 대수를 조절한다(templates/scaledobject.yaml). KEDA 는 platform 앱(argocd/applications/platform/keda.yaml).
+# 🔴 enabled 면 Deployment 에 replicas 를 쓰지 않는다 — 위 replicas 값은 무시된다.
+keda:
+  enabled: false
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  pollingInterval: 15         # 초. 0↔1 활성화와 상태 갱신 간격. min ≥ 1 이면 대수는 HPA 가 15초마다(쿠버네티스 기본) 지표를 물어 정한다
+  fallback: {}                # 지표 조회가 연속 실패할 때 고정할 대수. 예: {failureThreshold: 3, replicas: 3}
+  behavior: {}                # HPA behavior(scaleUp·scaleDown) 그대로
+  triggers: []                # KEDA triggers 그대로. 예: [{type: kafka, metadata: {...}}]
+
 # 배치 앱(파이프라인)용. enabled 면 Deployment·Service·PDB 대신 CronJob 하나만 만든다(templates/cronjob.yaml).
 cronJob:
   enabled: false

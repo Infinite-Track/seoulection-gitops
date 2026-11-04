@@ -13,7 +13,11 @@ metadata:
     secret.reloader.stakater.com/reload: {{ .Values.secretName | quote }}
   {{- end }}
 spec:
+  {{- /* 🔴 keda.enabled 면 replicas 를 쓰지 않는다 — 대수는 KEDA 가 만든 HPA 가 정한다.
+         여기 숫자를 남기면 selfHeal 이 HPA 가 바꾼 대수를 매번 되돌린다(서로 덮어쓰기) */}}
+  {{- if not .Values.keda.enabled }}
   replicas: {{ .Values.replicas }}
+  {{- end }}
   revisionHistoryLimit: 5           # 롤백용으로 남겨 둘 옛 ReplicaSet 수
   selector:
     matchLabels:

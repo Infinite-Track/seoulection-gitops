@@ -1,8 +1,10 @@
 {{- /*
   노드 업그레이드·drain 처럼 "자발적" 중단 때 한 번에 내릴 수 있는 포드 수를 제한한다.
   🔴 replicas 가 1 이면 만들지 않는다 — maxUnavailable 0 이 되거나, 1 이어도 무중단을 보장하지 못한다.
+  keda.enabled 면 replicas 대신 최대 대수(keda.maxReplicaCount)로 판단한다 — 2대 이상으로 늘 수 있으면 만든다.
 */}}
-{{- if and .Values.pdb.enabled (gt (int .Values.replicas) 1) (not .Values.cronJob.enabled) }}
+{{- $maxReplicas := ternary .Values.keda.maxReplicaCount .Values.replicas .Values.keda.enabled }}
+{{- if and .Values.pdb.enabled (gt (int $maxReplicas) 1) (not .Values.cronJob.enabled) }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
