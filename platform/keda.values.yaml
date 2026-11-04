@@ -1,0 +1,48 @@
+# KEDA — 차트 kedacore/keda 2.21.0 (설치: argocd/applications/platform/keda.yaml)
+#   쓰는 곳: skin-analysis 모델 워커를 Kafka consumer lag(skin.analysis.requested.v1, 그룹 skin-analysis) 기준으로 1~3대 조절.
+#   구성: operator(lag 조회·HPA 생성) · metrics apiserver(HPA 가 읽는 external.metrics.k8s.io) · admission webhook(ScaledObject 검사).
+#
+# Kafka 접근: Kafka 는 EKS 밖 EC2 3대(kafka-*.kafka.internal:9092). 9092 는 EKS 노드 보안그룹에서 열려 있고
+#   (kafka-exporter 가 같은 경로로 붙는다), keda 네임스페이스에는 NetworkPolicy 가 없어 이그레스가 막히지 않는다.
+#
+# 처음 설치 후 확인 (context 가 seoulection-prod 인지 먼저 본다):
+#   kubectl -n keda get pods                                   # operator · metrics-apiserver · admission-webhooks 3개 Running
+#   kubectl get crd | grep keda.sh                             # scaledobjects · scaledjobs · triggerauthentications …
+#   kubectl get apiservice v1beta1.external.metrics.k8s.io     # AVAILABLE=True 여야 HPA 가 지표를 읽는다
+
+# 🔴 external.metrics.k8s.io 를 제공하는 것은 클러스터에 하나만 둘 수 있다. 지금은 KEDA 뿐이다
+#    (metrics-server 는 metrics.k8s.io 라 겹치지 않는다).
+
+# 모델 노드(taint dedicated=skin-analysis)에는 올라가지 않는다 — toleration 을 주지 않았으니 default 노드그룹에만 뜬다.
+
+# 지금 쓰는 ScaledObject 는 하나뿐이고, 15~30초마다 lag 를 한 번 묻는다. 기본값(request 100m / limit 1000Mi)은 과하다.
+# CPU limit 은 차트 기본값(1)이 그대로 합쳐진다 — 순간 사용만 허용하고 예약(request)은 작게 둔다.
+resources:
+  operator:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  metricServer:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  webhooks:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# operator 지표를 Prometheus 가 긁게 한다. 알림에 쓴다:
+#   keda_scaler_errors_total            — lag 조회 실패(Kafka 연결 끊김 등). 실패하면 확장이 멈춘다
+#   keda_scaler_metrics_value           — KEDA 가 본 lag 값(kafka-exporter 값과 비교)
+#   keda_scaled_object_errors_total     — ScaledObject 설정 오류
+prometheus:
+  operator:
+    enabled: true
+    serviceMonitor:
+      enabled: true                   # kube-prometheus-stack 은 모든 네임스페이스의 ServiceMonitor 를 본다
