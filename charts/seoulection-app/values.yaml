@@ -6,6 +6,7 @@ replicas: 1
 image:
   repository: ""            # 환경별 파일에서 반드시 채운다 (로컬 이미지 이름 / ECR 주소)
   tag: ""                   # 🔴 latest 금지 — 어떤 버전인지 지목할 수 없어 롤백 대상을 못 정한다
+  digest: ""                # 있으면 tag 대신 repository@digest 로 실행한다(공급망 고정이 필요한 이미지)
   pullPolicy: IfNotPresent
 
 # 비공개 레지스트리(GHCR) 로그인 정보가 든 Secret 이름들. 로컬 k3d(import 이미지)는 비워 둔다.
@@ -14,6 +15,12 @@ imagePullSecrets: []
 
 # 컨테이너 시작 명령을 바꿀 때만 쓴다 (예: recommendation 의 "마이그레이션 → 서버 시작")
 command: []
+
+# 모델 파일 다운로드처럼 앱 시작 전에 끝나야 하는 작업과 공유 볼륨. 기본은 비어 기존 앱 렌더링이 바뀌지 않는다.
+initContainers: []
+volumeMounts: []
+volumes: []
+podSecurityContext: {}
 
 ports:
   http: 8080                # 앱이 듣는 포트 = Service 포트
@@ -63,6 +70,8 @@ nodeSelector: {}
 tolerations: []
 topologySpread:
   enabled: true             # AZ 에 고르게. 못 맞추면 그래도 배치(ScheduleAnyway) — 노드 하나인 로컬에서도 뜬다
+  topologyKey: topology.kubernetes.io/zone
+  whenUnsatisfiable: ScheduleAnyway
 
 # replicas 가 2 이상일 때만 만들어진다 (1 이면 무중단을 보장할 수 없고, 노드 drain 만 막는다)
 pdb:

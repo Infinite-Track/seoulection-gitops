@@ -1,0 +1,76 @@
+# skin-analysis — Python 모델 HTTP 서버 + Kafka consumer.
+# 운영에서는 모델 전용 노드에 한 포드씩 배치하고, S3 모델 파일은 initContainer가 공유 볼륨에 받는다.
+
+ports:
+  http: 8000
+
+javaOpts: ""
+observability:
+  enabled: false
+
+probe:
+  type: tcp
+  port: http
+  startupFailureThreshold: 36 # 모델 다운로드·ONNX 초기화 포함 최대 3분
+
+resources:
+  requests:
+    cpu: 1500m
+    memory: 3Gi
+  limits:
+    cpu: "2"
+    memory: 4Gi
+
+env:
+  API_HOST: 0.0.0.0
+  API_PORT: "8000"
+  AWS_REGION: us-east-1
+  KAFKA_ENABLED: "true"
+  KAFKA_BOOTSTRAP_SERVERS: kafka-1.kafka.internal:9092,kafka-2.kafka.internal:9092,kafka-3.kafka.internal:9092
+  KAFKA_GROUP_ID: skin-analysis
+  KAFKA_TOPIC_REQUESTED: skin.analysis.requested.v1
+  KAFKA_TOPIC_COMPLETED: skin.analysis.completed.v1
+  MODEL_ENABLED: "true"
+  MODEL_DIR: /models/skin_v3
+  MODEL_S3_URI: s3://seoulection-prod-skin-images/models/skin_v3
+  MEDIAPIPE_MODELS_DIR: /app/models/mediapipe
+  MIN_PIXELS: "1000000"
+  MIN_SKIN_PX: "20000"
+  LOG_LEVEL: INFO
+
+serviceAccount:
+  create: true
+  name: skin-analysis
+
+nodeSelector:
+  workload: skin-analysis
+
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: skin-analysis
+    effect: NoSchedule
+
+# 모델 워커 3대일 때 같은 노드에 겹치지 않게 한다.
+topologySpread:
+  enabled: true
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: DoNotSchedule
+
+volumeMounts:
+  - name: model
+    mountPath: /models/skin_v3
+    readOnly: true
+
+volumes:
+  - name: model
+    emptyDir:
+      sizeLimit: 256Mi
+
+preStopSleepSeconds: 0
+terminationGracePeriodSeconds: 60
+
+# HTTP /analyze 는 skin-app 만 호출한다. Kafka·S3 는 egress 라 이 정책의 대상이 아니다.
+networkPolicy:
+  allowFromApps: [skin-app]
+

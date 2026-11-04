@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: skin-analysis
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/Infinite-Track/seoulection-gitops.git
+      targetRevision: main
+      path: charts/seoulection-app
+      helm:
+        releaseName: skin-analysis
+        valueFiles:
+          - $values/values/skin-analysis.yaml
+          - $values/values/prod/skin-analysis.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: seoulection
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+
