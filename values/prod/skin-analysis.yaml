@@ -13,6 +13,10 @@ replicas: 3
 #   lagThreshold 3: 새 파드가 처리를 시작하기까지 모델 다운로드·초기화(최대 3분)와 리밸런싱이 걸린다.
 #     그동안에도 lag 가 쌓이므로, 대기 약 30초(3 ÷ 6건/분) 수준에서 미리 확장을 시작해 60초 완료 목표를 지킨다.
 #   lag 1~3 → 1대, 4~6 → 2대, 7 이상 → 3대.
+# 트리거가 둘이고 KEDA 는 둘 중 큰 대수를 쓴다(2026-11-05 LT-AI-KEDA-01 결과로 유입률 트리거 추가).
+#   lag 만 보면, 대수가 충분해져 lag 가 줄어든 순간 "덜 필요하다"고 판단한다. 실측: 분당 15건을 3대가 처리하는 동안
+#   lag 2~5 → 목표 1~2대. 3대 도달 10분 뒤에는 부하가 계속돼도 2대로 줄었다가 다시 늘어나는 반복(플래핑)이 생긴다.
+#   유입률은 처리를 잘해도 줄지 않으므로, 유입이 계속되는 동안 대수를 유지한다. 밀린 lag 는 lag 트리거가 추가로 처리한다.
 # 🔴 모델 노드그룹은 아직 3대 고정이다(노드 자동 확장 도구 없음). 파드만 1~3대로 움직이고 노드 비용은 그대로다.
 keda:
   enabled: true
@@ -45,6 +49,16 @@ keda:
         lagThreshold: "3"
         offsetResetPolicy: latest      # 커밋된 오프셋이 없는 파티션에서만 쓰인다. 그룹 skin-analysis 는 이미 커밋돼 있다
         allowIdleConsumers: "false"    # 파티션 수(3)보다 많이 늘리지 않는다
+    # 유입률 = 토픽 끝 오프셋(새 메시지가 쓰일 때마다 1씩 증가)의 증가 속도. kafka-exporter → Prometheus(30초 수집).
+    #   목표 대수 = ceil(분당 유입 ÷ 5). 9건 → 2대, 15건 → 3대, 5건 이하 → 1대.
+    #   ÷ 6(1대 처리량)이 아니라 ÷ 5: 파티션마다 워커가 따로 처리해서 사용률 83%(5/6)만 돼도 대기가 생긴다.
+    #   [2m] 평균이라 갑작스런 증가에는 1~2분 늦게 반응한다 — 그 사이는 lag 트리거가 맡는다.
+    #   Prometheus 가 빈 결과를 주면(kafka-exporter 장애) 0 으로 본다(ignoreNullValues 기본 true) → lag 트리거만으로 동작.
+    - type: prometheus
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        query: sum(rate(kafka_topic_partition_current_offset{topic="skin.analysis.requested.v1"}[2m])) * 60
+        threshold: "5"
 
 initContainers:
   - name: download-model

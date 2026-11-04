@@ -199,6 +199,189 @@ additionalPrometheusRulesMap:
               summary: "피부분석 재알림 소비자가 없다 — notification-analysis-expired"
               description: "10분째 소비자 그룹 멤버가 0이다. notification-app 파드와 group-id 설정을 확인할 것."
 
+  # ── 피부 분석 모델 워커(skin-analysis) — KEDA 로 1~3대 자동 확장(values/prod/skin-analysis.yaml).
+  #   기준(TC-AI-02·LT-AI-KEDA-01): 워커 1대 = 1건 약 10초 순차 = 분당 6건, 3대(파티션 3개) = 분당 18건이 상한.
+  #   지표: kafka-exporter(lag·오프셋·멤버) · kube-state-metrics(HPA·Deployment·파드) · cAdvisor(CPU·메모리) · KEDA operator.
+  #   GPU 는 없다 — 모델 노드가 m6i.large(CPU 전용)라 CPU throttling 이 그 자리를 대신한다.
+  skin-analysis-workers:
+    groups:
+      - name: skin-analysis-workers
+        rules:
+          # ── 용량 부족 ────────────────────────────────────────────────────────────────
+          - alert: SkinAnalysisMaxedOutLagGrowing
+            # 최대 대수(3)인데도 lag 가 9건 이상이고 계속 늘고 있다 = 유입이 분당 18건을 넘었다. 자동 확장으로 더는 못 막는다
+            expr: |
+              sum(kafka_consumergroup_lag{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"}) >= 9
+              and on() deriv(sum(kafka_consumergroup_lag{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"})[5m:30s]) > 0
+              and on() (
+                kube_horizontalpodautoscaler_status_current_replicas{namespace="seoulection",horizontalpodautoscaler="keda-hpa-skin-analysis"}
+                >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="seoulection",horizontalpodautoscaler="keda-hpa-skin-analysis"}
+              )
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "피부 분석 워커 최대 대수에서도 lag 증가 — lag {{ $value }}건"
+              description: >-
+                skin-analysis 가 최대 대수(3대, 분당 약 18건)로 돌고 있는데 lag 가 계속 늘고 있다.
+                예상 대기 = lag ÷ 18건/분. 확인: 유입률(sum(rate(kafka_topic_partition_current_offset{topic="skin.analysis.requested.v1"}[5m]))*60),
+                파티션별 lag(SkinAnalysisPartitionSkew 동시 발생 여부), 처리 속도(SkinAnalysisSlowProcessing).
+                대응: 원인이 유입 급증이면 파티션·최대 대수 증설을 검토한다(파티션 3개라 4대째는 놀게 된다).
+
+          - alert: SkinAnalysisScaleUpSlow
+            # HPA 가 늘리라고 했는데 4분째 준비된 파드가 모자라다(노드 부족·이미지·모델 다운로드·startup probe 실패)
+            expr: |
+              kube_horizontalpodautoscaler_status_desired_replicas{namespace="seoulection",horizontalpodautoscaler="keda-hpa-skin-analysis"}
+              > on(namespace) kube_deployment_status_replicas_available{namespace="seoulection",deployment="skin-analysis"}
+            for: 4m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부 분석 워커 확장 지연 — 목표 {{ $value }}대에 준비된 파드가 모자람"
+              description: >-
+                4분째 HPA 목표 대수만큼 파드가 Ready 가 아니다(평소 확장은 1분 안). 확인:
+                kubectl -n seoulection get pods -l app.kubernetes.io/name=skin-analysis (Pending 이면 모델 노드 부족,
+                Init 이면 S3 모델 다운로드, Running 0/1 이면 startup probe).
+
+          # ── 컨슈머·파티션 ────────────────────────────────────────────────────────────
+          - alert: SkinAnalysisConsumerMissing
+            # 컨슈머가 하나도 없다 → 분석 요청이 전부 쌓이기만 한다
+            expr: |
+              (
+                sum(kafka_consumergroup_members{consumergroup="skin-analysis"}) == 0
+                or absent(kafka_consumergroup_members{consumergroup="skin-analysis"})
+              )
+              and on() (up{job="kafka-exporter"} == 1)
+            for: 3m
+            labels:
+              severity: critical
+            annotations:
+              summary: "피부 분석 워커 컨슈머 0 — skin-analysis"
+              description: "3분째 소비자 그룹 skin-analysis 의 멤버가 0이다. 모델 파드 상태와 Kafka 연결(KAFKA_BOOTSTRAP_SERVERS)을 확인할 것."
+
+          - alert: SkinAnalysisConsumerMismatch
+            # 파드는 Ready 인데 Kafka 컨슈머로 붙지 않은 워커가 있다(Kafka 연결 실패·리밸런싱 반복)
+            expr: |
+              sum(kafka_consumergroup_members{consumergroup="skin-analysis"})
+              < on() sum(kube_deployment_status_replicas_available{namespace="seoulection",deployment="skin-analysis"})
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부 분석 워커 컨슈머 수가 Ready 파드보다 적음 — 컨슈머 {{ $value }}개"
+              description: "5분째 Ready 파드 수보다 Kafka 컨슈머가 적다. 붙지 못한 파드의 로그에서 Kafka 연결·리밸런싱 에러를 확인할 것."
+
+          - alert: SkinAnalysisPartitionStuck
+            # 이 파티션만 밀려 있는데 10분 동안 한 건도 처리되지 않았다 = 이 파티션을 맡은 워커가 멈췄다
+            expr: |
+              kafka_consumergroup_lag{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"} > 0
+              and increase(kafka_consumergroup_current_offset{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"}[10m]) == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "피부 분석 파티션 {{ $labels.partition }} 처리 정지 — lag {{ $value }}건"
+              description: >-
+                파티션 {{ $labels.partition }} 에 밀린 요청이 있는데 10분 넘게 오프셋이 움직이지 않았다.
+                이 파티션을 맡은 워커가 한 건에서 멈췄을 가능성이 크다(모델 추론 행·S3 다운로드 대기).
+                kafka-consumer-groups.sh --describe --group skin-analysis 로 담당 CONSUMER-ID 를 찾아 그 파드 로그를 볼 것.
+
+          - alert: SkinAnalysisPartitionSkew
+            # 한 파티션에만 몰려 있다 → 그 파티션 담당 워커 1대만 일하고 나머지는 논다. 대수를 늘려도 안 줄어든다
+            expr: |
+              max(kafka_consumergroup_lag{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"}) >= 5
+              and on() (
+                max(kafka_consumergroup_lag{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"})
+                / clamp_min(avg(kafka_consumergroup_lag{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"}), 0.1)
+              ) > 2
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부 분석 lag 가 한 파티션에 편중 — 최대 {{ $value }}건"
+              description: >-
+                5분째 한 파티션의 lag 가 평균의 2배를 넘는다. skin-app 이 메시지 키를 한쪽으로 몰아 쓰는지(같은 키 반복),
+                또는 그 파티션 담당 워커만 느린지 확인할 것. 파티션별: kafka_consumergroup_lag{consumergroup="skin-analysis"}.
+
+          # ── 처리 속도·자원 ───────────────────────────────────────────────────────────
+          - alert: SkinAnalysisSlowProcessing
+            # 계속 밀려 있는(= 쉬지 않고 일하는) 워커 1대당 처리량이 분당 4.5건(정상 6건의 75%) 미만 = 1건이 13초 이상 걸린다
+            #   일하는 워커 수 = min(10분 내내 lag 가 있던 파티션 수, 컨슈머 수). 밀린 게 없으면 계산하지 않는다
+            expr: |
+              (sum(rate(kafka_consumergroup_current_offset{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"}[10m])) * 60)
+              / on() clamp_max(
+                  count(min_over_time(kafka_consumergroup_lag{consumergroup="skin-analysis",topic="skin.analysis.requested.v1"}[10m]) > 0),
+                  scalar(sum(kafka_consumergroup_members{consumergroup="skin-analysis"}))
+                )
+              < 4.5
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부 분석 워커 처리 속도 저하 — 워커당 분당 {{ $value | printf \"%.1f\" }}건"
+              description: >-
+                쉬지 않고 일하는 워커 1대당 처리량이 정상(분당 6건)의 75% 아래다. 확인: SkinAnalysisCpuThrottled·SkinAnalysisMemoryHigh 동시 발생,
+                모델 노드 CPU(kubectl top pods -n seoulection -l app.kubernetes.io/name=skin-analysis), S3 다운로드 지연, 이미지 크기 변화.
+
+          - alert: SkinAnalysisCpuThrottled
+            # CPU limit(2코어)에 걸려 25% 넘는 구간에서 멈춰 있다 → 추론이 느려진다
+            expr: |
+              sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="seoulection",pod=~"skin-analysis-.*",container="app"}[5m]))
+              / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace="seoulection",pod=~"skin-analysis-.*",container="app"}[5m]))
+              > 0.25
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부 분석 워커 CPU throttling — {{ $labels.pod }} {{ $value | humanizePercentage }}"
+              description: "10분째 CPU limit 에 걸리는 비율이 25%를 넘는다. 처리 시간이 늘었는지(SkinAnalysisSlowProcessing) 같이 보고, limit 상향 또는 노드 타입 변경을 검토할 것."
+
+          - alert: SkinAnalysisMemoryHigh
+            # 메모리 limit(4Gi)의 90% 이상 — 넘으면 OOMKilled 로 처리 중이던 요청을 잃고 재시작한다
+            expr: |
+              max by (pod) (container_memory_working_set_bytes{namespace="seoulection",pod=~"skin-analysis-.*",container="app"})
+              / max by (pod) (kube_pod_container_resource_limits{namespace="seoulection",pod=~"skin-analysis-.*",container="app",resource="memory"})
+              > 0.9
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부 분석 워커 메모리 90% 초과 — {{ $labels.pod }} {{ $value | humanizePercentage }}"
+              description: "평소 최대는 약 2.1GiB(limit 4Gi 의 52%)다. 입력 이미지 크기 변화나 메모리 누수를 의심할 것."
+
+          - alert: SkinAnalysisOOMKilled
+            expr: |
+              increase(kube_pod_container_status_restarts_total{namespace="seoulection",pod=~"skin-analysis-.*",container="app"}[10m]) > 0
+              and on(namespace, pod, container)
+              kube_pod_container_status_last_terminated_reason{namespace="seoulection",pod=~"skin-analysis-.*",container="app",reason="OOMKilled"} == 1
+            labels:
+              severity: critical
+            annotations:
+              summary: "피부 분석 워커 OOMKilled — {{ $labels.pod }}"
+              description: "메모리 limit(4Gi)을 넘어 재시작됐다. 처리 중이던 요청은 오프셋 커밋 시점에 따라 재처리되거나 유실될 수 있다."
+
+          # ── 자동 확장 자체 ───────────────────────────────────────────────────────────
+          - alert: SkinAnalysisAutoscalerErrors
+            # KEDA 가 lag(Kafka) 또는 유입률(Prometheus)을 못 읽는다. 연속 3번 실패하면 fallback 으로 3대 고정된다
+            expr: |
+              sum by (scaler) (increase(keda_scaler_errors_total{exported_namespace="seoulection",scaledObject="skin-analysis"}[5m])) > 0
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "피부 분석 자동 확장 지표 조회 실패 — {{ $labels.scaler }}"
+              description: "KEDA 가 확장 지표를 못 읽고 있다. kubectl -n seoulection get scaledobject skin-analysis 의 READY·FALLBACK 과 kubectl -n keda logs deploy/keda-operator 를 확인할 것."
+
+          - alert: KedaOperatorDown
+            # 이게 없으면 자동 확장이 조용히 멈춘다(대수가 마지막 값에 고정)
+            expr: absent(up{job="keda-operator"} == 1)
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "KEDA operator 지표 없음 — 자동 확장 정지 가능"
+              description: "5분째 keda-operator 를 긁지 못했다. kubectl -n keda get pods 로 operator 상태를 확인할 것."
+
 # ── 호스트·k8s 객체 지표 (작다)
 nodeExporter:
   enabled: true
