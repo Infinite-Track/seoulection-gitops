@@ -1,0 +1,64 @@
+image:
+  repository: 091974775936.dkr.ecr.us-east-1.amazonaws.com/seoulection/skin-analysis
+  tag: ec2-870c9a5
+  digest: sha256:21129e2e738c66edec4bb299edc4c2b4c87fc3c4a0c7a7a63a119c73a9fb402f
+  pullPolicy: IfNotPresent
+
+# 기존 EC2 워커와 함께 같은 consumer group 에 들어가 기능을 먼저 검증한다.
+replicas: 1
+
+initContainers:
+  - name: download-model
+    image: 091974775936.dkr.ecr.us-east-1.amazonaws.com/seoulection/skin-analysis@sha256:21129e2e738c66edec4bb299edc4c2b4c87fc3c4a0c7a7a63a119c73a9fb402f
+    imagePullPolicy: IfNotPresent
+    command:
+      - python
+      - -c
+      - |
+        import os
+        from pathlib import Path
+        from urllib.parse import urlparse
+        import boto3
+
+        uri = urlparse(os.environ["MODEL_S3_URI"])
+        bucket = uri.netloc
+        prefix = uri.path.lstrip("/").rstrip("/") + "/"
+        target = Path("/models/skin_v3")
+        target.mkdir(parents=True, exist_ok=True)
+
+        s3 = boto3.client("s3", region_name=os.environ["AWS_REGION"])
+        downloaded = 0
+        for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
+            for item in page.get("Contents", []):
+                key = item["Key"]
+                relative = key[len(prefix):]
+                if not relative:
+                    continue
+                destination = target / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                s3.download_file(bucket, key, str(destination))
+                downloaded += 1
+
+        if downloaded == 0:
+            raise RuntimeError(f"no model files found at {os.environ['MODEL_S3_URI']}")
+        print(f"downloaded {downloaded} model files from {os.environ['MODEL_S3_URI']}")
+    env:
+      - name: AWS_REGION
+        value: us-east-1
+      - name: MODEL_S3_URI
+        value: s3://seoulection-prod-skin-images/models/skin_v3
+      - name: PYTHONDONTWRITEBYTECODE
+        value: "1"
+    securityContext:
+      allowPrivilegeEscalation: false
+      runAsUser: 0
+      runAsNonRoot: false
+      capabilities:
+        drop: [ALL]
+    volumeMounts:
+      - name: model
+        mountPath: /models/skin_v3
+
+networkPolicy:
+  enabled: true
+

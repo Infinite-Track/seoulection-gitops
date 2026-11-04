@@ -46,18 +46,26 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if .Values.topologySpread.enabled }}
       topologySpreadConstraints:
         - maxSkew: 1
-          topologyKey: topology.kubernetes.io/zone
-          whenUnsatisfiable: ScheduleAnyway
+          topologyKey: {{ .Values.topologySpread.topologyKey }}
+          whenUnsatisfiable: {{ .Values.topologySpread.whenUnsatisfiable }}
           labelSelector:
             matchLabels:
               {{- include "seoulection-app.selectorLabels" . | nindent 14 }}
       {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: app
-          image: "{{ required "image.repository 가 필요하다 (환경별 values)" .Values.image.repository }}:{{ required "image.tag 가 필요하다 (환경별 values)" .Values.image.tag }}"
+          image: "{{ required "image.repository 가 필요하다 (환경별 values)" .Values.image.repository }}{{ if .Values.image.digest }}@{{ .Values.image.digest }}{{ else }}:{{ required "image.tag 가 필요하다 (환경별 values)" .Values.image.tag }}{{ end }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- with .Values.command }}
           command:
@@ -112,6 +120,10 @@ spec:
             {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          {{- with .Values.volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           # 기동 대기 — 통과하기 전에는 liveness·readiness 가 돌지 않는다 (JVM 기동 중 재시작 방지)
           startupProbe:
             {{- include "seoulection-app.probeHandler" (dict "probe" .Values.probe "path" .Values.probe.livenessPath) | nindent 12 }}
@@ -133,4 +145,8 @@ spec:
               sleep:
                 seconds: {{ .Values.preStopSleepSeconds }}
           {{- end }}
+      {{- with .Values.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}
