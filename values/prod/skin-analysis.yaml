@@ -4,8 +4,8 @@ image:
   digest: sha256:21129e2e738c66edec4bb299edc4c2b4c87fc3c4a0c7a7a63a119c73a9fb402f
   pullPolicy: IfNotPresent
 
-# 기존 EC2 워커와 함께 같은 consumer group 에 들어가 기능을 먼저 검증한다.
-replicas: 1
+# Kafka 파티션 3개를 각각 처리하도록 모델 워커를 3대로 운영한다.
+replicas: 3
 
 initContainers:
   - name: download-model
