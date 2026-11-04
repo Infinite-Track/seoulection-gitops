@@ -28,8 +28,10 @@ env:
   # 광고 유입 비회원 분석(/guest-analyze, server-V2 #50) — 자체 모델의 동기 HTTP(POST {SKIN_MODEL_URL}/analyze)로 바로 보내고
   # 사진·결과를 저장하지 않는다. 비우면 mock(가짜 결과). 회원은 이 길이 아니라 S3 + Kafka 워커로 간다.
   SKIN_GUEST_ANALYZER: model
-  # EKS 내부 모델 서비스. 비회원 동기 분석은 ClusterIP 를 통해 모델 워커로 전달한다.
-  SKIN_MODEL_URL: http://skin-analysis:8000
+  # 모델 EC2(seoulection-prod-ai-service-1, 컨테이너 skin-analysis)의 사설 주소. 🔴 보안 그룹이 EKS 노드·파드에서 8000 을 열어 줘야 닿는다.
+  #   2026-11-05 EKS 모델 워커(m6i.large × 3, 월 약 210달러)를 내리고 EC2(t3.large, 월 약 61달러)로 되돌렸다.
+  #   다시 EKS 로 옮길 때는 http://skin-analysis:8000 으로 바꾸고 values/prod/skin-analysis.yaml 의 keda.enabled 를 켠다.
+  SKIN_MODEL_URL: http://10.20.11.18:8000
   # 비동기 분석 요청(server-V2 #44) — 사진을 private 버킷 analysis/{requestId}/ 에 올리고 Kafka 에는 bucket·key 만 싣는다.
   # 버킷은 infra skin_images.tf. 자격증명은 위 Pod Identity 로 받으므로 access key 는 없다.
   SKIN_IMAGES_BUCKET: seoulection-prod-skin-images

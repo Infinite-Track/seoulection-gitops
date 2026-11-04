@@ -4,8 +4,13 @@ image:
   digest: sha256:21129e2e738c66edec4bb299edc4c2b4c87fc3c4a0c7a7a63a119c73a9fb402f
   pullPolicy: IfNotPresent
 
-# 모델 워커 대수는 KEDA 가 Kafka consumer lag 로 1~3대 사이에서 정한다(아래 keda). replicas 는 keda.enabled=false 일 때만 쓰인다.
-replicas: 3
+# 🔴 2026-11-05 EKS 모델 워커를 내렸다(replicas 0, keda.enabled false). 회원 비동기(Kafka)·비회원 동기(HTTP) 모두
+#   모델 EC2(seoulection-prod-ai-service-1, 10.20.11.18)가 처리한다. 비용: EKS 모델 노드 m6i.large × 3(월 약 210달러) → EC2 t3.large 1대.
+#   모델 노드그룹(infra envs/prod/eks/main.tf 의 model)도 지운다 — 다시 쓰려면 노드그룹을 먼저 되살린다.
+# 아래 KEDA 설정은 검증 결과(LT-AI-KEDA-01·ALERT-02)와 함께 그대로 남긴다. 다시 켜는 순서:
+#   ① 모델 노드그룹 복구 ② keda.enabled: true ③ skin-app SKIN_MODEL_URL → http://skin-analysis:8000 ④ EC2 컨테이너 중지
+# replicas 는 keda.enabled=false 일 때만 쓰인다.
+replicas: 0
 
 # ── 자동 확장 (KEDA Kafka scaler) ─────────────────────────────────────────────────────────────
 # 근거(TC-AI-02 Step 테스트, 2026-11-04): 워커 1대 = 1건 약 10초 순차 처리 = 분당 6.0건.
@@ -19,7 +24,7 @@ replicas: 3
 #   유입률은 처리를 잘해도 줄지 않으므로, 유입이 계속되는 동안 대수를 유지한다. 밀린 lag 는 lag 트리거가 추가로 처리한다.
 # 🔴 모델 노드그룹은 아직 3대 고정이다(노드 자동 확장 도구 없음). 파드만 1~3대로 움직이고 노드 비용은 그대로다.
 keda:
-  enabled: true
+  enabled: false                 # EC2 로 되돌림(위 설명). 켜면 1~3대 자동 확장
   minReplicaCount: 1
   maxReplicaCount: 3
   pollingInterval: 15
