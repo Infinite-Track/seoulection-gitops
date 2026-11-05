@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/infinite-track/seoulection-product-catalog
-  tag: sha-b6031be
+  tag: sha-97a2485
 imagePullSecrets:
   - name: ghcr
 replicas: 2
