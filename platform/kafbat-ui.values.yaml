@@ -37,7 +37,7 @@ existingSecret: kafbat-ui-auth
 
 resources:
   requests:
-    cpu: 100m
+    cpu: 20m                          # 사람이 가끔 여는 UI. 실사용 1m 안팎(2026-11-14 kubectl top). CPU limit 은 없어 열 때는 노드 여유를 쓴다
     memory: 384Mi
   limits:
     memory: 768Mi                     # JVM 앱. 토픽·메시지를 많이 열면 는다

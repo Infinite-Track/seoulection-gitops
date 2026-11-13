@@ -6,7 +6,7 @@
 #     -f platform/metrics-server.values.yaml
 #
 # EKS 는 kubelet 인증서가 정상이라 --kubelet-insecure-tls 가 필요 없다 (그건 k3d·minikube 용).
-# 나머지 기본값(15s 해상도, requests 100m/200Mi)은 그대로 쓴다.
+# 나머지 기본값(15s 해상도)은 그대로 쓴다. CPU requests 만 아래에서 낮춘다.
 
 replicas: 2            # 1 이면 그 노드가 drain 되는 동안 kubectl top·HPA 가 눈을 감는다
 
@@ -14,3 +14,11 @@ replicas: 2            # 1 이면 그 노드가 drain 되는 동안 kubectl top�
 podDisruptionBudget:
   enabled: true
   minAvailable: 1
+
+# 차트 기본 requests 100m 은 큰 클러스터 기준이다. 실사용은 포드당 2m 안팎(2026-11-07 kubectl top).
+# 100m × 2 를 잡고 있으면 노드 1대가 빠질 때를 따지는 KubeCPUOvercommit 이 울린다(예약 3910m > 여유 3860m).
+# 제한(limits)은 두지 않으므로 순간적으로 더 필요하면 노드의 남는 CPU 를 그대로 쓴다.
+resources:
+  requests:
+    cpu: 30m
+    memory: 200Mi      # 차트 기본값 그대로 — resources 블록을 쓰면서 명시해 둔다
