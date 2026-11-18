@@ -21,6 +21,8 @@ env:
   SPRING_DATASOURCE_USERNAME: seoulection_admin
   REDIS_HOST: seoulection-skin.m67ndq.ng.0001.use1.cache.amazonaws.com    # 비회원 분석 저장 티켓의 1회 사용 기록(분석 횟수 한도는 server-V2 #50 에서 없앴다)
   REDIS_PORT: "6379"
+  # Tomcat 스레드 지표(tomcat_threads_busy_threads 등)를 /actuator/prometheus 로 내보낸다 — 부하테스트 THR 실험용
+  SERVER_TOMCAT_MBEANREGISTRY_ENABLED: "true"
   SKIN_ANALYZER: ailabtools           # 기본값 mock(가짜 결과) → 운영은 실제 분석
   # 비동기 요청(/analysis-requests)은 자체 모델 Kafka 워커에만 보낸다.
   # AILabTools 비교 호출은 stage 부하테스트에서 외부 호출·과금이 생기지 않도록 끈다.
