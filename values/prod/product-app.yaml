@@ -12,7 +12,11 @@ secretEnv:
   SPRING_DATASOURCE_PASSWORD: PRODUCT_DB_PASSWORD
 env:
   SPRING_APPLICATION_JSON: '{"management":{"metrics":{"distribution":{"percentiles-histogram":{"http.server.requests":true}}}}}'
-  SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product
+  # 🧪 부하테스트 DBCP-1 B(2026-11-19) — 쿼리 하나가 3초를 넘으면 DB 가 끊는다(statement_timeout, ?options=-c statement_timeout=3000).
+  #    🔴 실험이 끝나면 원래 주소(…:5432/product)로 되돌린다.
+  SPRING_DATASOURCE_URL: jdbc:postgresql://seoulection-product.cuxsegmkeyfv.us-east-1.rds.amazonaws.com:5432/product?options=-c%20statement_timeout%3D3000
+  # 🧪 DBCP-1 B — 커넥션을 3초 안에 못 받으면 기다리지 않고 실패한다(기본 30초). 🔴 실험이 끝나면 이 줄을 지운다.
+  SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: "3000"
   SPRING_DATASOURCE_USERNAME: seoulection_admin
   REDIS_HOST: seoulection-auth.m67ndq.ng.0001.use1.cache.amazonaws.com    # header 모드라 거의 안 쓴다 — identity 와 같은 곳을 가리켜 둔다
   REDIS_PORT: "6379"
