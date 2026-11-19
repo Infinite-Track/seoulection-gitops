@@ -5,6 +5,11 @@ image:
 imagePullSecrets:
   - name: ghcr                # 사람이 직접 만든다 (platform/README.md 5단계)
 replicas: 2
+# 힙 최대를 컨테이너 한도의 60% 로(차트 기본 75%). 근거: 2026-11-19 stage 부하테스트(LT-CHAIN-01) —
+#   640Mi 에 75% 면 힙 최대 480Mi + 힙 밖(OTel 에이전트 포함) 약 146Mi = 626Mi 라 힙이 차는 순간 한도를 넘는다.
+#   7시간 떠 있던 파드가 부하 전 이미 604Mi(94%)였고, 250 RPS 에서 두 파드가 같은 초에 OOMKilled 됐다(상한 켜진 상태).
+#   60% = 힙 최대 384Mi. 부하 중 힙 사용 최대는 236Mi 였다.
+javaOpts: "-XX:MaxRAMPercentage=60"
 observability:
   enabled: true
 env:
