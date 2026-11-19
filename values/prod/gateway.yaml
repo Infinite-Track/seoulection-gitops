@@ -10,6 +10,15 @@ replicas: 2
 #   7시간 떠 있던 파드가 부하 전 이미 604Mi(94%)였고, 250 RPS 에서 두 파드가 같은 초에 OOMKilled 됐다(상한 켜진 상태).
 #   60% = 힙 최대 384Mi. 부하 중 힙 사용 최대는 236Mi 였다.
 javaOpts: "-XX:MaxRAMPercentage=60"
+# 메모리 한도 640Mi → 768Mi (예약 384Mi 는 그대로 — 배치는 바뀌지 않는다).
+#   근거: 힙 60% 로 낮춘 뒤에도 300 RPS 에서 639Mi/640Mi(여유 1Mi). 힙은 약 300Mi 로 최대 안이었고 힙 밖·스레드·버퍼가 나머지를 채웠다.
+#   768Mi 면 힙 최대 약 461Mi + 힙 밖 약 146Mi + 여유. 노드(m6i.large) 실제 사용 68~77% 라 여유가 있다.
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 768Mi
 observability:
   enabled: true
 env:
